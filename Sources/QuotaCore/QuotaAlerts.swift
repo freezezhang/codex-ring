@@ -1,9 +1,9 @@
 import Foundation
 
 public struct QuotaAlertPreferences:Codable,Equatable {
+    public static let remainingThresholds=[10,5,1]
     public var enabled=false
     public var lowQuota=true
-    public var remainingThreshold=20
     public var predictedExhaustion=true
     public var predictionMinutes=60
     public var restored=true
@@ -11,7 +11,6 @@ public struct QuotaAlertPreferences:Codable,Equatable {
     public var cardDays=3
     public init() {}
     public mutating func normalize() {
-        remainingThreshold=min(99,max(1,remainingThreshold))
         predictionMinutes=min(1440,max(5,predictionMinutes))
         cardDays=min(30,max(1,cardDays))
     }
@@ -77,9 +76,18 @@ public struct QuotaAlertEngine {
                     }
                 }
             }
-            if notify && options.lowQuota && remaining<Double(options.remainingThreshold) {
-                append(.low,key:"low/\(cycle)",title:L10n.format("alert.low.title",name),
-                       body:L10n.format("alert.low.body",percent,options.remainingThreshold),now:now,to:&result)
+            if notify && options.lowQuota {
+                let reached=QuotaAlertPreferences.remainingThresholds.filter { remaining<=Double($0) }
+                if let threshold=reached.last {
+                    append(.low,key:"low/\(cycle)/\(threshold)",title:L10n.format("alert.low.title",name),
+                           body:L10n.format("alert.low.body",percent,threshold),now:now,to:&result)
+                    // A single sample may skip several levels. Notify only at
+                    // the lowest reached level and record the others as covered.
+                    for skipped in reached.dropLast() {
+                        let key="low/\(cycle)/\(skipped)"
+                        if receipts[key] == nil { receipts[key]=now }
+                    }
+                }
             }
             if notify && options.predictedExhaustion && remaining>0,
                let eta=QuotaPace(used:100-remaining,period:period,resetsAt:reset,now:now,

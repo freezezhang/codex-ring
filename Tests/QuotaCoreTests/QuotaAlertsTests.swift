@@ -23,6 +23,37 @@ final class QuotaAlertsTests:XCTestCase {
         XCTAssertEqual(result.alerts.filter{$0.kind == .low}.count,1)
         XCTAssertFalse(result.celebrate)
     }
+    func testLowQuotaWarnsAtEachInclusiveThresholdOnce() {
+        var engine=QuotaAlertEngine()
+        let samples:[(Double,Int?)]=[(10.1,nil),(10,10),(9,nil),(5,5),(4,nil),(1,1),(0,nil)]
+        for (index,sample) in samples.enumerated() {
+            let (remaining,threshold)=sample
+            let time=now.addingTimeInterval(Double(index*60))
+            let result=engine.evaluate(snapshot(remaining,at:time),preferences:preferences,notificationsAllowed:true,now:time)
+            XCTAssertEqual(result.alerts.map(\.key),threshold.map { ["low/codex/fiveHours/unknown/\($0)"] } ?? [])
+        }
+    }
+    func testSkippedThresholdsDoNotSendMultipleAlertsOrReplayAfterRestart() {
+        let legacyKey="low/codex/fiveHours/unknown"
+        var engine=QuotaAlertEngine(receipts:[legacyKey:now])
+        let first=engine.evaluate(snapshot(0,at:now),preferences:preferences,notificationsAllowed:true,now:now)
+        XCTAssertEqual(first.alerts.map(\.key),["\(legacyKey)/1"])
+        engine=QuotaAlertEngine(receipts:engine.receipts)
+        let next=now.addingTimeInterval(60)
+        let result=engine.evaluate(snapshot(6,at:next),preferences:preferences,notificationsAllowed:true,now:next)
+        XCTAssertTrue(result.alerts.isEmpty)
+    }
+    func testLegacyThresholdIsIgnoredWithoutLosingOtherAlertPreferences() throws {
+        let saved=Data(#"{"enabled":true,"lowQuota":false,"remainingThreshold":30,"predictedExhaustion":false,"predictionMinutes":30,"restored":false,"resetCards":false,"cardDays":7}"#.utf8)
+        let decoded=try JSONDecoder().decode(QuotaAlertPreferences.self,from:saved)
+        XCTAssertTrue(decoded.enabled)
+        XCTAssertFalse(decoded.lowQuota)
+        XCTAssertFalse(decoded.predictedExhaustion)
+        XCTAssertEqual(decoded.predictionMinutes,30)
+        XCTAssertFalse(decoded.restored)
+        XCTAssertFalse(decoded.resetCards)
+        XCTAssertEqual(decoded.cardDays,7)
+    }
     func testRecoveryAndConfettiFireOnceAndIgnoreJitter() {
         var engine=QuotaAlertEngine();let reset=now.addingTimeInterval(7200)
         _=engine.evaluate(snapshot(0,at:now,reset:reset),preferences:preferences,notificationsAllowed:true,now:now)
@@ -69,7 +100,7 @@ final class QuotaAlertsTests:XCTestCase {
         XCTAssertEqual(result.alerts.map(\.kind),[.card])
         XCTAssertTrue(engine.evaluate(snapshot(100,at:now,cards:cards),preferences:preferences,notificationsAllowed:true,now:now).alerts.isEmpty)
     }
-    func testPredictionUsesPaceAndNoWarningAtExactRemainingThreshold() {
+    func testPredictionUsesPaceAboveLowQuotaThresholds() {
         var engine=QuotaAlertEngine()
         // 1 hour elapsed, 80% used: 15 minutes until exhaustion.
         let result=engine.evaluate(snapshot(20,at:now,reset:now.addingTimeInterval(4*3600)),preferences:preferences,notificationsAllowed:true,now:now)

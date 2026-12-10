@@ -147,7 +147,7 @@
 "alert.restored.title" = "%@が回復しました";
 "alert.restored.body" = "残り%@%%。";
 "alert.low.title" = "%@が残りわずかです";
-"alert.low.body" = "残り%1$@%%（%2$@%%未満）。";
+"alert.low.body" = "残り%1$@%%（通知しきい値の%2$@%%以下）。";
 "alert.prediction.title" = "%@がまもなく尽きる見込み";
 "alert.prediction.body" = "現在のペースでは約%@分後に使い切る見込みです。";
 "alert.card.title" = "リセットカードの期限が近づいています";
@@ -331,12 +331,12 @@
 "settings.ring.overlay.unavailable" = "一時的に利用不可";
 "settings.alerts.section" = "通知と紙吹雪";
 "settings.alerts.toggle" = "使用枠・リセットカードの通知";
-"settings.alerts.toggle.help" = "更新間隔ごとに実際の使用枠を確認し、同じ期間の同じ種類の通知は1回のみ送ります。予測は週の営業日数設定に従います。";
+"settings.alerts.toggle.help" = "更新時に実際の使用枠を確認します。残り枠の通知は同じ期間の各しきい値につき1回です。予測は週の営業日数設定に従います。";
 "settings.alerts.permission" = "通知の許可が必要";
 "settings.alerts.permission.help" = "通知をオンにすると許可を求めます。未許可の場合はシステムの通知設定で CodexRing を許可してください。";
 "settings.alerts.notificationSettings" = "通知設定";
 "settings.alerts.low" = "残り枠が少ないとき";
-"settings.alerts.low.threshold" = "%@%%未満";
+"settings.alerts.low.threshold" = "通知する残り割合";
 "settings.alerts.prediction" = "まもなく使い切る見込み";
 "settings.alerts.prediction.lead" = "事前通知";
 "settings.alerts.restored" = "使用枠が回復したとき";

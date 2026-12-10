@@ -331,7 +331,8 @@ private struct RingSettingsView:View {
             if model.preferences.alerts.enabled {
                 Toggle(L10n.string("settings.alerts.low"),isOn:$model.preferences.alerts.lowQuota)
                 if model.preferences.alerts.lowQuota {
-                    Stepper(L10n.format("settings.alerts.low.threshold",model.preferences.alerts.remainingThreshold),value:$model.preferences.alerts.remainingThreshold,in:1...99,step:1).padding(.leading,16)
+                    let thresholds=QuotaAlertPreferences.remainingThresholds.map { "\($0)%" }.joined(separator:" / ")
+                    valueRow(L10n.string("settings.alerts.low.threshold"),value:thresholds).padding(.leading,16)
                 }
                 Toggle(L10n.string("settings.alerts.prediction"),isOn:$model.preferences.alerts.predictedExhaustion)
                 if model.preferences.alerts.predictedExhaustion {

@@ -147,7 +147,7 @@
 "alert.restored.title" = "%@ restored";
 "alert.restored.body" = "%@%% remaining.";
 "alert.low.title" = "%@ running low";
-"alert.low.body" = "%1$@%% remaining, below %2$@%%.";
+"alert.low.body" = "%1$@%% remaining, at or below the %2$@%% threshold.";
 "alert.prediction.title" = "%@ expected to run out soon";
 "alert.prediction.body" = "At the current pace, expected to run out in about %@ min.";
 "alert.card.title" = "Reset card expiring soon";
@@ -331,12 +331,12 @@
 "settings.ring.overlay.unavailable" = "Temporarily unavailable";
 "settings.alerts.section" = "Notifications & Confetti";
 "settings.alerts.toggle" = "Quota and reset card notifications";
-"settings.alerts.toggle.help" = "Checks live quota at the refresh interval; each kind of event is notified once per period. Forecasts use the workdays-per-week setting.";
+"settings.alerts.toggle.help" = "Checks live quota at each refresh. Low-quota alerts fire once per level in each quota window. Forecasts use the workdays-per-week setting.";
 "settings.alerts.permission" = "Requires notification permission";
 "settings.alerts.permission.help" = "Permission is requested when you turn on alerts. If it's not granted, allow CodexRing in the system notification settings.";
 "settings.alerts.notificationSettings" = "Notification Settings";
 "settings.alerts.low" = "Low remaining quota";
-"settings.alerts.low.threshold" = "Below %@%%";
+"settings.alerts.low.threshold" = "Remaining thresholds";
 "settings.alerts.prediction" = "Expected to run out soon";
 "settings.alerts.prediction.lead" = "Notify ahead";
 "settings.alerts.restored" = "Quota restored";

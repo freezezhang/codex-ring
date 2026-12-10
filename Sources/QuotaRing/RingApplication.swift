@@ -79,6 +79,8 @@ final class RingApplication: NSObject, NSApplicationDelegate {
     private var networkOffline=false
     private var expandedFrame: NSRect?
     private var refreshTimer: Timer?, clockTimer: Timer?
+    private var lastRefreshStartedAt:Date?
+    private var quotaResetRefresh=QuotaResetRefresh()
     private var hideWork: DispatchWorkItem?
     private var dockEdge: DockEdge?
     private var dockScreen: NSRect?
@@ -188,6 +190,7 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         // presentation-options notification (notably native fullscreen).
         clockTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             guard let self else { return }
+            self.refreshAfterQuotaReset()
             if self.settings?.window?.isVisible == true {
                 self.updateAccessibilityTrust(AXIsProcessTrusted())
                 self.notifications.refreshStatus()
@@ -612,7 +615,11 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         value.reconcileOverlayPermission(granted:overlayAccessibilityGranted)
         preferences=value
         if !old.alerts.enabled && value.alerts.enabled { notifications.requestPermission() }
-        if old.bucketID != value.bucketID { notifications.clearBaseline() }
+        if old.bucketID != value.bucketID {
+            notifications.clearBaseline()
+            quotaResetRefresh=QuotaResetRefresh()
+            quotaResetRefresh.observe(snapshot,selectedID:value.bucketID)
+        }
         if old.resetConfetti && !value.resetConfetti { confetti.dismiss() }
         if model.preferences != value { model.preferences=value }
         if old.overlayCodexUsage != value.overlayCodexUsage {
@@ -738,8 +745,14 @@ final class RingApplication: NSObject, NSApplicationDelegate {
             redraw()
         } else { refresh() }
     }
+    private func refreshAfterQuotaReset() {
+        guard automaticRefresh,source == .official,!fetching,!debugState.isEnabled,!networkOffline,
+              let lastRefreshStartedAt,quotaResetRefresh.isDue(after:lastRefreshStartedAt,now:Date()) else { return }
+        refresh()
+    }
     private func refresh() {
         guard source == .official,!fetching,!debugState.isEnabled,!networkOffline else { redraw();return }
+        lastRefreshStartedAt=Date()
         fetching=true; redraw(); let request=generation
         DispatchQueue.global(qos:.utility).async { [weak self] in
             guard let self else { return }; let result=self.client.fetch()
@@ -747,6 +760,7 @@ final class RingApplication: NSObject, NSApplicationDelegate {
                 guard let self,self.generation == request,self.source == .official else { return }
                 self.fetching=false;self.snapshot=result
                 if result.failure == nil,!result.loading {
+                    self.quotaResetRefresh.observe(result,selectedID:self.preferences.bucketID)
                     if result.quotas.contains(where: { $0.remaining != nil }) { self.lastRefreshedAt=result.fetchedAt }
                     self.notifications.observe(result,preferences:self.preferences)
                 }
@@ -757,11 +771,13 @@ final class RingApplication: NSObject, NSApplicationDelegate {
     }
     private func connectLive() {
         notifications.clearBaseline()
+        quotaResetRefresh=QuotaResetRefresh()
         generation += 1;client.cancel();source = .official;fetching=false
         snapshot=QuotaSnapshot(source:.official,fetchedAt:Date(),loading:true);refresh()
     }
     private func disconnect() {
         notifications.clearBaseline()
+        quotaResetRefresh=QuotaResetRefresh()
         generation += 1;source = .disconnected;fetching=false;client.cancel()
         snapshot=QuotaSnapshot(source:.disconnected,fetchedAt:Date(),failure:.unavailable);redraw()
     }

@@ -147,7 +147,7 @@ The key is stored in macOS Keychain. Leave the field blank to keep a saved key o
 
 </details>
 
-Turn on **Alerts → Quota and reset card notifications** to configure low quota, projected exhaustion, restored quota, and reset card expiry. Defaults are a 20% remaining threshold, one hour of forecast warning, and three days before card expiry. Notifications use live quota across supported periods, including those hidden from the ring. A run-out alert needs a valid forecast, and card alerts need expiry dates. Each event type is sent once per relevant period, even after restarting. macOS notification permissions and Focus settings still apply.
+Turn on **Alerts → Quota and reset card notifications** to configure low quota, projected exhaustion, restored quota, and reset card expiry. Low-quota alerts fire at 10%, 5%, and 1% remaining, once per level in each quota window. If one refresh crosses several levels, CodexRing sends the most urgent alert. The default lead times are one hour for projected exhaustion and three days for card expiry. Notifications use live quota across supported periods, including those hidden from the ring. A run-out alert needs a valid forecast, and card alerts need expiry dates. Alert history is retained after restarting. macOS notification permissions and Focus settings still apply.
 
 **Play confetti when quota is restored** is separate from notifications. Turn it on to see **Preview Confetti**. Automatic confetti requires a detected quota recovery and honors Reduce Motion.
 

@@ -93,6 +93,37 @@ public struct QuotaSnapshot:Equatable {
     }
 }
 
+/// Request the new quota window at rollover, with one short retry if Codex
+/// briefly returns the old window or omits it from the response.
+public struct QuotaResetRefresh {
+    private var poolID:String?
+    private var deadlines:[QuotaPeriod:Date]=[:]
+
+    public init() {}
+
+    public mutating func observe(_ snapshot:QuotaSnapshot,selectedID:String?) {
+        guard snapshot.source == .official,!snapshot.loading,snapshot.failure == nil,
+              let pool=snapshot.selectedPoolID(selectedID) else { return }
+        if poolID != pool {
+            poolID=pool
+            deadlines.removeAll()
+        }
+        for period in QuotaPeriod.allCases {
+            if let window=snapshot.display(selectedID:pool,period:period,now:snapshot.fetchedAt).quota,
+               window.remaining != nil {
+                deadlines[period]=window.resetsAt
+            }
+        }
+    }
+
+    public func isDue(after lastRequest:Date,now:Date)->Bool {
+        deadlines.values.contains { reset in
+            let retry=reset.addingTimeInterval(15)
+            return (lastRequest<reset && reset<=now) || (lastRequest<retry && retry<=now)
+        }
+    }
+}
+
 public enum QuotaParser {
     private static func number(_ value: Any?) -> Double? {
         guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }

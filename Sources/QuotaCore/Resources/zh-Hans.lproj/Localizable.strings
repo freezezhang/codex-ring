@@ -147,7 +147,7 @@
 "alert.restored.title" = "%@已恢复";
 "alert.restored.body" = "当前剩余 %@%%。";
 "alert.low.title" = "%@不足";
-"alert.low.body" = "当前剩余 %1$@%%，低于 %2$@%%。";
+"alert.low.body" = "当前剩余 %1$@%%，已降至 %2$@%% 或以下。";
 "alert.prediction.title" = "%@预计即将耗尽";
 "alert.prediction.body" = "按当前用量节奏，预计约 %@ 分钟后耗尽。";
 "alert.card.title" = "重置卡即将到期";
@@ -331,12 +331,12 @@
 "settings.ring.overlay.unavailable" = "暂不可用";
 "settings.alerts.section" = "通知与彩带";
 "settings.alerts.toggle" = "额度与重置卡通知";
-"settings.alerts.toggle.help" = "按刷新间隔检查真实额度；同一周期、同类事件只提醒一次。预测沿用每周工作日设置。";
+"settings.alerts.toggle.help" = "刷新时检查真实额度。剩余额度不足时，同一周期每档提醒一次。预测沿用每周工作日设置。";
 "settings.alerts.permission" = "需要通知权限";
 "settings.alerts.permission.help" = "开启提醒时申请通知权限；未授权时可在系统通知设置中允许 CodexRing。";
 "settings.alerts.notificationSettings" = "通知设置";
 "settings.alerts.low" = "剩余额度不足";
-"settings.alerts.low.threshold" = "低于 %@%%";
+"settings.alerts.low.threshold" = "提醒档位";
 "settings.alerts.prediction" = "预计即将耗尽";
 "settings.alerts.prediction.lead" = "提前提醒";
 "settings.alerts.restored" = "额度恢复";

@@ -147,7 +147,7 @@
 "alert.restored.title" = "%@ 복구됨";
 "alert.restored.body" = "%@%% 남음.";
 "alert.low.title" = "%@ 부족";
-"alert.low.body" = "%1$@%% 남음, %2$@%% 미만.";
+"alert.low.body" = "%1$@%% 남음, 알림 기준인 %2$@%% 이하입니다.";
 "alert.prediction.title" = "%@ 곧 소진 예상";
 "alert.prediction.body" = "현재 속도로 약 %@분 후 소진될 것으로 예상됩니다.";
 "alert.card.title" = "초기화 카드 만료 임박";
@@ -331,12 +331,12 @@
 "settings.ring.overlay.unavailable" = "일시적으로 사용 불가";
 "settings.alerts.section" = "알림 및 색종이";
 "settings.alerts.toggle" = "한도 및 초기화 카드 알림";
-"settings.alerts.toggle.help" = "새로고침 간격에 따라 실제 한도를 확인하며 같은 주기의 같은 종류 알림은 한 번만 보냅니다. 예측은 주간 근무일 설정을 따릅니다.";
+"settings.alerts.toggle.help" = "새로고침할 때 실제 한도를 확인합니다. 잔여 한도 알림은 같은 주기에서 기준별로 한 번씩 보냅니다. 예측은 주간 근무일 설정을 따릅니다.";
 "settings.alerts.permission" = "알림 권한 필요";
 "settings.alerts.permission.help" = "알림을 켤 때 권한을 요청합니다. 허용되지 않았다면 시스템 알림 설정에서 CodexRing을 허용하세요.";
 "settings.alerts.notificationSettings" = "알림 설정";
 "settings.alerts.low" = "남은 한도 부족";
-"settings.alerts.low.threshold" = "%@%% 미만";
+"settings.alerts.low.threshold" = "알림 기준";
 "settings.alerts.prediction" = "곧 소진될 것으로 예상";
 "settings.alerts.prediction.lead" = "미리 알림";
 "settings.alerts.restored" = "한도 복구됨";
