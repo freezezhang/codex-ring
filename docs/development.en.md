@@ -18,6 +18,8 @@ CODEXRING_VERSION=0.8.0 zsh build.sh "$PWD/build/arm64/CodexRing.app" arm64
 
 `scripts/make-icon.swift` generates the PNG sizes and ICNS from `assets/AppIcon-source.png`. Xcode 26 or later also builds the native icon asset for macOS 26. The ICNS remains in the bundle for earlier versions.
 
+Local builds include the official Sparkle feed and public key by default. When no `CODEXRING_BUILD_NUMBER` is specified, they offer updates from the official feed only for a newer release version. Set `CODEXRING_SPARKLE_PUBLIC_KEY` and `CODEXRING_UPDATE_FEED_URL` to use a separate feed, or set `CODEXRING_SPARKLE_PUBLIC_KEY` to an empty value to omit the updater.
+
 ## Localization
 
 CodexRing ships English, Simplified Chinese, Traditional Chinese, Japanese, and Korean. The app follows the system language by default and falls back to English. The selected language applies immediately to the menu, settings, quota panel, tooltips, accessibility labels, and subsequent notifications. System permission prompts follow macOS. Dates use Beijing time and the `yyyy.MM.dd HH:mm` format.

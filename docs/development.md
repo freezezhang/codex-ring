@@ -24,6 +24,8 @@ CODEXRING_VERSION=0.1.1 zsh build.sh "$PWD/build/arm64/CodexRing.app" arm64
 
 图标原件是 `assets/AppIcon-source.png`。`scripts/make-icon.swift` 从该图生成 16–1024 像素 PNG 和 ICNS。使用 Xcode 26 或更新版本构建时，另外编译 macOS 原生图标资源，避免 macOS 26 给冰蓝图标套上默认底板。
 
+本地构建默认带有正式的 Sparkle 更新源和公钥。未指定 `CODEXRING_BUILD_NUMBER` 时，正式更新源只会提供版本号更高的更新。若要使用其他更新源，可设置 `CODEXRING_SPARKLE_PUBLIC_KEY` 和 `CODEXRING_UPDATE_FEED_URL`。将 `CODEXRING_SPARKLE_PUBLIC_KEY` 显式设为空值可关闭更新功能。
+
 ## 本地化
 
 支持 English、简体中文、繁體中文、日本語和 한국어。设置 → 通用 → **语言 → 界面语言** 可选“跟随系统”或指定语言，默认跟随系统：按 macOS 首选语言顺序匹配已支持的语言（`zh-CN`、`zh-SG` 归入简体中文，`zh-TW`、`zh-HK`、`zh-MO` 归入繁体中文，`ja-JP` 与 `ko-KR` 分别匹配日语和韩语），都不支持时使用英文。选择会保存，切换后设置、菜单、菜单栏面板、悬停提示、无障碍标签和之后发出的通知立即更新，无需重启；macOS 提供的系统窗口、权限弹窗及已经发出的通知保持原语言。日期仍统一为北京时间 `yyyy.MM.dd HH:mm`。

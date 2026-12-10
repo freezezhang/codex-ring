@@ -9,6 +9,15 @@ if [[ ! "$build_number" =~ '^[1-9][0-9]*$' ]]; then
     print -u2 -- "CODEXRING_BUILD_NUMBER must be a positive integer."
     exit 1
 fi
+default_update_key='0NXIVtgTqlYRE9g+Jdjh58PSp5CDzK7q9ax7YUaHv1c='
+default_update_feed='https://github.com/freezezhang/codex-ring/releases/latest/download/appcast.xml'
+# Use the default only when the override is unset. An empty key disables updates.
+update_key="${CODEXRING_SPARKLE_PUBLIC_KEY-$default_update_key}"
+update_feed="${CODEXRING_UPDATE_FEED_URL:-$default_update_feed}"
+if [[ -n "$update_key" && ! "$update_key" =~ '^[A-Za-z0-9+/]{43}=$' ]]; then
+    print -u2 -- "CODEXRING_SPARKLE_PUBLIC_KEY must be a base64 Ed25519 public key."
+    exit 1
+fi
 target_arch="${2:-$(uname -m)}"
 case "$target_arch" in
     x86_64|arm64) ;;
@@ -107,21 +116,19 @@ $icon_name_plist
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
-if [[ -n "${CODEXRING_SPARKLE_PUBLIC_KEY:-}" ]]; then
-    if [[ ! "$CODEXRING_SPARKLE_PUBLIC_KEY" =~ '^[A-Za-z0-9+/]{43}=$' ]]; then
-        print -u2 -- "CODEXRING_SPARKLE_PUBLIC_KEY must be a base64 Ed25519 public key."
-        exit 1
-    fi
-    feed_url="${CODEXRING_UPDATE_FEED_URL:-https://github.com/freezezhang/codex-ring/releases/latest/download/appcast.xml}"
+if [[ -n "$update_key" ]]; then
     plist="$app_dir/Contents/Info.plist"
-    plutil -insert SUFeedURL -string "$feed_url" "$plist"
-    plutil -insert SUPublicEDKey -string "$CODEXRING_SPARKLE_PUBLIC_KEY" "$plist"
+    plutil -insert SUFeedURL -string "$update_feed" "$plist"
+    plutil -insert SUPublicEDKey -string "$update_key" "$plist"
     plutil -insert SUEnableAutomaticChecks -bool NO "$plist"
     plutil -insert SUScheduledCheckInterval -integer 3600 "$plist"
     plutil -insert SUAutomaticallyUpdate -bool NO "$plist"
     plutil -insert SUVerifyUpdateBeforeExtraction -bool YES "$plist"
     plutil -insert SURequireSignedFeed -bool YES "$plist"
-    if [[ "$feed_url" == http://127.0.0.1:* ]]; then
+    if [[ -z "${CODEXRING_BUILD_NUMBER:-}" && "$update_feed" == "$default_update_feed" ]]; then
+        plutil -insert CodexRingUpdateRequiresNewerDisplayVersion -bool YES "$plist"
+    fi
+    if [[ "$update_feed" == http://127.0.0.1:* ]]; then
         plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' "$plist"
     fi
 fi
