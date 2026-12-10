@@ -120,6 +120,10 @@ enum SettingsPage:String,CaseIterable,Identifiable {
 // Native picker items are cached by SwiftUI. Recreate only the pickers when
 // the language changes, preserving the page selection and unsaved API fields.
 private struct RingSettingsView:View {
+    private static let repositoryName = "freezezhang/codex-ring"
+    private static let repositoryURL = URL(string: "https://github.com/\(repositoryName)")!
+    private static let githubMark = Bundle.main.url(forResource: "GitHubMark", withExtension: "pdf")
+        .flatMap { NSImage(contentsOf: $0) }
     @ObservedObject var model:SettingsModel
     @ObservedObject var state:SettingsWindowState
     let onDone:()->Void
@@ -206,6 +210,36 @@ private struct RingSettingsView:View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)
+            Link(destination: Self.repositoryURL) {
+                HStack(spacing: 12) {
+                    Text(L10n.string("about.projectHome"))
+                    Spacer(minLength: 0)
+                    HStack(spacing: 6) {
+                        if let mark = Self.githubMark {
+                            Image(nsImage: mark)
+                                .renderingMode(.template)
+                                .resizable().scaledToFit()
+                                .frame(width: 13, height: 13)
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 13))
+                                .accessibilityHidden(true)
+                        }
+                        Text(Self.repositoryName)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Color(nsColor: .linkColor))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(L10n.string("about.projectHome.help"))
+            .help(L10n.string("about.projectHome.help"))
         }
     }
     private var languageSection:some View {

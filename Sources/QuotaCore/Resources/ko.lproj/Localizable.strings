@@ -350,6 +350,8 @@
 "about.icon.a11y" = "CodexRing 아이콘";
 "about.version" = "버전 %@";
 "about.devVersion" = "개발 버전";
+"about.projectHome" = "프로젝트 홈페이지";
+"about.projectHome.help" = "GitHub에서 프로젝트 홈페이지 열기";
 
 /* Debug window */
 "debug.windowTitle" = "CodexRing 디버그";

@@ -350,6 +350,8 @@
 "about.icon.a11y" = "CodexRing icon";
 "about.version" = "Version %@";
 "about.devVersion" = "Development build";
+"about.projectHome" = "Project Homepage";
+"about.projectHome.help" = "Open the project homepage on GitHub";
 
 /* Debug window */
 "debug.windowTitle" = "CodexRing Debug";

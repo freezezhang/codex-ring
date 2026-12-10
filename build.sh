@@ -75,6 +75,7 @@ else
 fi
 cp "$PWD/THIRD_PARTY_NOTICES.md" "$app_dir/Contents/Resources/THIRD_PARTY_NOTICES.md"
 cp "$PWD/LICENSE" "$app_dir/Contents/Resources/LICENSE"
+cp "$PWD/assets/GitHubMark.pdf" "$app_dir/Contents/Resources/GitHubMark.pdf"
 # Every registered language ships as Sources/QuotaCore/Resources/<code>.lproj.
 development_region=$(sed -n 's/.*defaultLocalization: *"\([^"]*\)".*/\1/p' Package.swift)
 # Pre-localization versions have no resource bundle or defaultLocalization.

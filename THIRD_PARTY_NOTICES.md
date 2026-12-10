@@ -1,5 +1,9 @@
 # Third-party notices
 
+## GitHub
+
+The About page uses the Invertocat mark from the [GitHub Brand Toolkit](https://brand.github.com/foundations/logo) to link to the project on GitHub. The Invertocat is a trademark of GitHub, Inc.
+
 ## CodexBar
 
 Quota pacing calculations and display conventions are adapted from [CodexBar](https://github.com/steipete/CodexBar), commit `20ada8abf0e4e2267aaa8c7cc9cf891cdf866838`, specifically `Sources/CodexBarCore/UsagePace.swift` `Sources/CodexBar/UsagePaceText.swift`, and `Sources/CodexBar/AutomaticQuotaSelection.swift`. Notification deduplication, login-item management, and the confetti feature also reference CodexBar’s corresponding implementations; their integration here is specific to CodexRing.

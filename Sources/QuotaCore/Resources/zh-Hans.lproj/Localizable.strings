@@ -350,6 +350,8 @@
 "about.icon.a11y" = "CodexRing 图标";
 "about.version" = "版本 %@";
 "about.devVersion" = "开发版本";
+"about.projectHome" = "项目主页";
+"about.projectHome.help" = "在 GitHub 上打开项目主页";
 
 /* Debug window */
 "debug.windowTitle" = "CodexRing 调试";
