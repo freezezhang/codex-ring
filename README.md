@@ -102,7 +102,7 @@ Download 0.8.0 or later from GitHub Releases to start using in-app updates. In *
 | Mode | Ring position | Click behavior | Permission |
 | --- | --- | --- | --- |
 | Follow Codex window | Near the top right of Codex by default. Drag it anywhere within that window. | Toggles the CodexRing quota panel | Basic following needs no permission |
-| Overlay Codex quota control | A fixed 26 pt ring over the original usage ring above the avatar in the Codex sidebar | Opens the native Codex usage menu | Requires Accessibility |
+| Overlay Codex quota control | A fixed 26 pt ring over the native usage ring near the bottom of the Codex sidebar | Opens the native Codex usage menu | Requires Accessibility |
 
 #### Follow the window
 
@@ -113,7 +113,7 @@ Download 0.8.0 or later from GitHub Releases to start using in-app updates. In *
 
 #### Overlay the original usage ring
 
-1. Expand the Codex sidebar and check that the small native usage ring above your avatar is visible.
+1. Expand the Codex sidebar and check that the small native usage ring near the bottom is visible.
 2. In **Settings → Ring**, click **Accessibility Settings** and allow CodexRing in **System Settings → Privacy & Security → Accessibility**. Turning on the overlay switch also requests permission if needed.
 3. Return to CodexRing, confirm the permission is **Granted**, then turn on **Overlay Codex quota control**. You need to enable the switch again after granting access. Overlay mode handles window following automatically and disables the separate following switch while active.
 4. Once aligned, the small CodexRing ring covers the native one and stays locked in place. Click it to open the Codex usage menu. To reach CodexRing Settings, right-click the ring or use the gear in the menu bar panel.

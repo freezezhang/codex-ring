@@ -165,7 +165,7 @@
 "login.unknown" = "未知";
 
 /* Codex overlay */
-"overlay.controlMissing" = "找不到 Codex 額度控制項，暫時顯示一般圓環。請確認頭像上方的用量控制項可見；找到後會自動恢復覆蓋。";
+"overlay.controlMissing" = "找不到 Codex 額度控制項，暫時顯示一般圓環。請確認Codex 側邊欄底部的用量控制項可見；找到後會自動恢復覆蓋。";
 "overlay.updateNotice" = "應用程式已更新，舊授權可能已失效，請移除舊版本授權，重新授權。";
 "overlay.pressFailed" = "暫時無法開啟 Codex 用量選單，請稍後重試。";
 
@@ -323,7 +323,7 @@
 "settings.ring.show.help" = "顯示浮動圓環。若圓環和選單列圖示皆已隱藏，重新開啟 CodexRing 可進入設定。";
 "settings.ring.hideWithoutCodex" = "沒有 Codex 視窗時隱藏圓環";
 "settings.ring.overlay" = "覆蓋 Codex 額度控制項";
-"settings.ring.overlay.help" = "自動縮為小號並覆蓋頭像上方的用量圓環；按一下仍開啟 Codex 用量選單。關閉後恢復原本的大小和位置。";
+"settings.ring.overlay.help" = "自動縮為小號並覆蓋Codex 側邊欄底部的用量圓環；按一下仍開啟 Codex 用量選單。關閉後恢復原本的大小和位置。";
 "settings.ring.overlay.permission" = "需要輔助使用權限";
 "settings.ring.overlay.permission.help" = "開啟覆蓋功能需要輔助使用權限。授權後請重新開啟覆蓋。";
 "settings.ring.overlay.accessibilitySettings" = "輔助使用設定";

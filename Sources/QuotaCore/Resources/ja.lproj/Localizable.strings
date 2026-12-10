@@ -165,7 +165,7 @@
 "login.unknown" = "不明";
 
 /* Codex overlay */
-"overlay.controlMissing" = "Codex の使用枠コントロールが見つからないため、通常のリングを表示しています。アバター上のコントロールが表示されているか確認してください。見つかり次第、自動で重ねて表示を再開します。";
+"overlay.controlMissing" = "Codex の使用枠コントロールが見つからないため、通常のリングを表示しています。Codex サイドバー下部のコントロールが表示されているか確認してください。見つかり次第、自動で重ねて表示を再開します。";
 "overlay.updateNotice" = "アプリが更新されたため、以前の許可が無効になっている可能性があります。旧バージョンの許可を削除して、もう一度許可してください。";
 "overlay.pressFailed" = "現在 Codex の使用量メニューを開けません。後でもう一度お試しください。";
 
@@ -323,7 +323,7 @@
 "settings.ring.show.help" = "フローティングリングを表示します。リングとメニューバーのアイコンを両方非表示にした場合は、CodexRing を開き直すと設定が開きます。";
 "settings.ring.hideWithoutCodex" = "Codex ウィンドウがないときはリングを非表示";
 "settings.ring.overlay" = "Codex 使用枠に重ねて表示";
-"settings.ring.overlay.help" = "小さいリングでアバター上の使用量リングを覆います。クリックで Codex 使用量メニューを開きます。オフにすると元のサイズと位置に戻ります。";
+"settings.ring.overlay.help" = "小さいリングでCodex サイドバー下部の使用量リングを覆います。クリックで Codex 使用量メニューを開きます。オフにすると元のサイズと位置に戻ります。";
 "settings.ring.overlay.permission" = "アクセシビリティ権限が必要";
 "settings.ring.overlay.permission.help" = "重ねて表示するにはアクセシビリティ権限が必要です。許可後、もう一度オンにしてください。";
 "settings.ring.overlay.accessibilitySettings" = "アクセシビリティ設定";

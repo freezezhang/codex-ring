@@ -165,7 +165,7 @@
 "login.unknown" = "Unknown";
 
 /* Codex overlay */
-"overlay.controlMissing" = "Couldn't find the Codex quota control, so a regular ring is shown for now. Make sure the usage control above your avatar is visible; the overlay resumes automatically once it's found.";
+"overlay.controlMissing" = "Couldn't find the Codex quota control, so a regular ring is shown for now. Make sure the usage control near the bottom of the Codex sidebar is visible; the overlay resumes automatically once it's found.";
 "overlay.updateNotice" = "The app was updated, so the previous authorization may no longer work. Remove the old version's authorization and authorize again.";
 "overlay.pressFailed" = "Can't open the Codex usage menu right now. Try again later.";
 
@@ -323,7 +323,7 @@
 "settings.ring.show.help" = "Show the floating ring. If the ring and menu bar icon are both hidden, reopen CodexRing to access Settings.";
 "settings.ring.hideWithoutCodex" = "Hide ring when no Codex window is open";
 "settings.ring.overlay" = "Overlay Codex quota control";
-"settings.ring.overlay.help" = "Shrinks to small and covers the usage ring above your avatar; clicking still opens the Codex usage menu. Turning it off restores the previous size and position.";
+"settings.ring.overlay.help" = "Shrinks to small and covers the usage ring near the bottom of the Codex sidebar; clicking still opens the Codex usage menu. Turning it off restores the previous size and position.";
 "settings.ring.overlay.permission" = "Requires Accessibility permission";
 "settings.ring.overlay.permission.help" = "The overlay requires Accessibility permission. Turn the overlay on again after granting it.";
 "settings.ring.overlay.accessibilitySettings" = "Accessibility Settings";

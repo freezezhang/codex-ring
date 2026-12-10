@@ -111,9 +111,10 @@ final class CodexUsageLocator {
         return false
     }
     func locate(in window:AXUIElement,application:AXUIElement,id:UInt32,bounds:CGRect)->CGRect? {
-        let region=CodexFollow.usageSearchRegion(window:bounds)
+        let regions=CodexFollow.usageSearchRegions(window:bounds)
         func valid(_ rect:CGRect)->Bool {
-            rect.width>=26 && rect.width<=100 && rect.height>=26 && rect.height<=64 && region.contains(rect)
+            rect.width>=26 && rect.width<=100 && rect.height>=26 && rect.height<=64
+                && regions.contains { $0.contains(rect) }
         }
         // Revalidate the actual control, rather than expiring a working match
         // every second and forcing a fresh walk through a large Electron tree.
@@ -171,7 +172,7 @@ final class CodexUsageLocator {
         while pass.nodeIndex<pass.nodes.count,pass.nodeIndex<1600,ProcessInfo.processInfo.systemUptime<deadline {
             let element=pass.nodes[pass.nodeIndex];pass.nodeIndex += 1
             let rect=frame(element)
-            if let rect,rect.width>1,rect.height>1,!region.intersects(rect) { continue }
+            if let rect,rect.width>1,rect.height>1,!regions.contains(where:{ $0.intersects(rect) }) { continue }
             if let rect,valid(rect),isUsage(element),belongs(element,to:window) {
                 return remember(element,rect,"tree traversal")
             }

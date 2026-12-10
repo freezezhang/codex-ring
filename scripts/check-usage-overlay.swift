@@ -31,9 +31,9 @@ final class OverlayCheck:NSObject,NSApplicationDelegate {
             fixture.setFrame(fixture.frame.offsetBy(dx:100,dy:40),display:true)
             after(1) { [self] in
                 guard attached("window moved") else { return }
-                button.setFrameOrigin(NSPoint(x:28,y:72))
+                button.setFrameOrigin(NSPoint(x:318,y:5))
                 after(1) { [self] in
-                    guard attached("control moved within window") else { return }
+                    guard attached("control moved to sidebar footer") else { return }
                     testMissingControl { [self] in
                         after(1) { [self] in
                             guard attached("control reappeared") else { return }

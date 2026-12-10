@@ -21,24 +21,33 @@ public enum CodexFollow {
         [frame.minX,frame.minY,frame.width,frame.height].allSatisfy(\.isFinite)
             && frame.width>=320 && frame.height>=300
     }
-    /// Probe only the lower sidebar. A 20-point grid intersects every eligible
-    /// control (at least 26 points wide/high), including on secondary displays.
-    /// Points are discovery hints, never an assumed overlay position.
-    public static func usageSearchRegion(window:CGRect)->CGRect {
-        CGRect(x:window.minX,y:max(window.minY,window.maxY-300),
-               width:min(320,window.width),height:min(300,window.height))
+    /// Older layouts place the control above the profile row. Newer layouts
+    /// put it at the row's trailing edge, which moves with the sidebar width.
+    public static func usageSearchRegions(window:CGRect)->[CGRect] {
+        guard !window.isEmpty,[window.minX,window.minY,window.width,window.height].allSatisfy(\.isFinite) else { return [] }
+        let lowerSidebar=CGRect(x:window.minX,y:max(window.minY,window.maxY-300),
+                                width:min(320,window.width),height:min(300,window.height))
+        guard window.width>lowerSidebar.width else { return [lowerSidebar] }
+        let footer=CGRect(x:window.minX,y:max(window.minY,window.maxY-64),
+                          width:min(500,window.width),height:min(64,window.height))
+        return [lowerSidebar,footer]
     }
+    /// A 20-point grid reaches eligible controls at least 26 points wide/high.
+    /// Points are discovery hints, never an assumed overlay position.
     public static func usageProbePoints(window:CGRect)->[CGPoint] {
-        let region=usageSearchRegion(window:window)
-        guard !region.isEmpty,!region.isNull else { return [] }
+        let regions=usageSearchRegions(window:window)
+        guard let lowerSidebar=regions.first else { return [] }
         var points:[CGPoint]=[]
         for y in [80.0,104,56] {
-            let point=CGPoint(x:region.minX+28,y:region.maxY-y)
-            if region.contains(point) { points.append(point) }
+            let point=CGPoint(x:lowerSidebar.minX+28,y:lowerSidebar.maxY-y)
+            if lowerSidebar.contains(point) { points.append(point) }
         }
-        for x in stride(from:min(10,region.width/2),to:region.width,by:20) {
-            for y in stride(from:min(10,region.height/2),to:region.height,by:20) {
-                points.append(CGPoint(x:region.minX+x,y:region.maxY-y))
+        for region in regions.reversed() {
+            let firstX=region == lowerSidebar ? min(10,region.width/2):lowerSidebar.width+10
+            for x in stride(from:firstX,to:region.width,by:20) {
+                for y in stride(from:min(10,region.height/2),to:region.height,by:20) {
+                    points.append(CGPoint(x:region.minX+x,y:region.maxY-y))
+                }
             }
         }
         return points
