@@ -48,7 +48,7 @@ The screenshots show CodexRing running on macOS with sample account, quota, cost
 - Under **Settings → Ring**, choose the periods you want on the floating ring. With both selected, the outer ring shows the weekly quota and the inner ring shows the 5-hour quota. The 5-hour option requires a quota window from Codex.
 - With two rings, **Center number** can show **Weekly**, **5-hour**, or **Lower**. **Lower** picks an exhausted quota first, then the one forecast to run out sooner. When there is no usable forecast, it picks the lower remaining percentage.
 - Under **Display → Show**, choose remaining or used. Remaining fills counterclockwise from the top and used fills clockwise. Colors always follow the share actually used. Blue indicates less than 70% used, followed by yellow at 70%, orange at 80%, and red at 90%.
-- Left-click the regular ring to show or hide subscription usage and reset cards next to the ring.
+- Click the regular ring to open a compact subscription card. Each row shows the period on the left, its percentage on the right, and the reset time on a separate line below. Available reset cards appear underneath. Click the ring again to close it. For account details or API spending, click the menu bar icon.
 - Hover for about 0.35 seconds to see the periods at a glance. Drag to move the ring. Right-click or Control-click for **Refresh Now**, **Pin Position**, **Hide Ring**, Settings, or Quit. With free movement, the ring can tuck away at a screen edge and reappear when you point at that edge.
 - Choose a 26, 32, 56, 64, or 76 pt ring. The two smallest sizes show the ring and percentage. Larger sizes also show a short caption.
 
@@ -75,7 +75,7 @@ Click the menu bar icon to expand the panel. The percentages next to the icon fo
 - The fixed ticks divide the window into days or hours. The moving marker shows the position you would reach by using quota evenly. If 40% of a window has elapsed and you have used 60%, you are 20 percentage points over pace. The marker is red when you are over pace and green when you are under. It is hidden when the difference is within two percentage points.
 - The run-out forecast uses the average usage rate within the current window. Continued use, a break, or a change in the workday setting can change it. It may be absent at the start of a window or when data is missing, expired, or exhausted.
 - In **Settings → Subscription**, workweek options of 4, 5, or 6 days start on Monday in your local time zone. **Auto (7 days)** uses all seven days and hides the weekly ticks. The 5-hour quota keeps its hourly scale. You can hide the fixed ticks and still show a forecast.
-- A countdown reaching zero means CodexRing is waiting for a successful refresh. Reset times and cards are read from Codex. The panel provides no controls for redeeming a card or resetting quota.
+- When a weekly or 5-hour countdown reaches zero, CodexRing queries Codex for the new window. If Codex still returns the expired window or no quota, CodexRing retries once about 15 seconds after the reset, then continues at your usual refresh interval. The old percentage disappears until fresh data arrives. To redeem a reset card, use Codex.
 
 ### Settings window
 
@@ -91,11 +91,28 @@ Click the menu bar icon to expand the panel. The percentages next to the icon fo
 | Subscription | Usage pace, workdays per week, tick style, and countdown or date and time. |
 | API | Admin API key, optional project ID, monthly cycle start, and allowance. |
 | Alerts | Quota and reset card notifications, plus the quota recovery confetti option and preview. |
-| About | Version information, Check for Updates, and automatic update options. Click the app icon five times to open the debug window. |
-
-Download 0.8.0 or later from GitHub Releases to start using in-app updates. In **Settings → About**, you can check manually or enable automatic checks. Once automatic checks are on, you can also enable automatic installation.
+| About | Installed version, Project Homepage on GitHub, and software updates. Click the app icon five times to open the debug window. |
 
 **General → Interface language** follows macOS by default. English, Simplified Chinese, Traditional Chinese, Japanese, and Korean are available. Changing the language updates the app immediately. Subscription reset dates and reset card expiry dates use Beijing time (UTC+8).
+
+### About and software updates
+
+Open **Settings → About** to see your installed version. Click **freezezhang/codex-ring** in the **Project Homepage** row to open the GitHub repository.
+
+<details>
+<summary>View About and update settings</summary>
+
+<img src="docs/images/en/about-settings.png" width="760" alt="About page with the installed version, GitHub project link, Check for Updates button, and two automatic update switches">
+
+</details>
+
+| Setting | What happens |
+| --- | --- |
+| Check for Updates… | Checks GitHub Releases now. Use this even when automatic checks are off. |
+| Automatically check for updates | Checks about once an hour while CodexRing is running. |
+| Automatically install updates | Available when automatic checks are on. Sparkle downloads and verifies an available update and handles installation. |
+
+Both automatic options start off on a fresh install. Software updates have their own schedule. The 1-, 2-, or 5-minute interval under **General** controls quota refreshes. If you are upgrading from a version earlier than 0.8.0, download a current release once to get the in-app updater.
 
 ### Following or overlaying the Codex window
 
@@ -113,7 +130,7 @@ Download 0.8.0 or later from GitHub Releases to start using in-app updates. In *
 
 #### Overlay the original usage ring
 
-1. Expand the Codex sidebar and check that the small native usage ring near the bottom is visible.
+1. Expand the Codex sidebar. Look for the usage button at the right end of the account row in the sidebar footer. CodexRing also recognizes the earlier layout with the usage control above the avatar.
 2. In **Settings → Ring**, click **Accessibility Settings** and allow CodexRing in **System Settings → Privacy & Security → Accessibility**. Turning on the overlay switch also requests permission if needed.
 3. Return to CodexRing, confirm the permission is **Granted**, then turn on **Overlay Codex quota control**. You need to enable the switch again after granting access. Overlay mode handles window following automatically and disables the separate following switch while active.
 4. Once aligned, the small CodexRing ring covers the native one and stays locked in place. Click it to open the Codex usage menu. To reach CodexRing Settings, right-click the ring or use the gear in the menu bar panel.
@@ -147,7 +164,7 @@ The key is stored in macOS Keychain. Leave the field blank to keep a saved key o
 
 </details>
 
-Turn on **Alerts → Quota and reset card notifications** to configure low quota, projected exhaustion, restored quota, and reset card expiry. Low-quota alerts fire at 10%, 5%, and 1% remaining, once per level in each quota window. If one refresh crosses several levels, CodexRing sends the most urgent alert. The default lead times are one hour for projected exhaustion and three days for card expiry. Notifications use live quota across supported periods, including those hidden from the ring. A run-out alert needs a valid forecast, and card alerts need expiry dates. Alert history is retained after restarting. macOS notification permissions and Focus settings still apply.
+Turn on **Alerts → Quota and reset card notifications** to configure low quota, projected exhaustion, restored quota, and reset card expiry. The weekly and 5-hour windows are tracked separately. Each can trigger one alert at each remaining-quota level (10%, 5%, and 1%) per cycle. If one refresh crosses several levels, CodexRing sends the most urgent alert. The default lead times are one hour for projected exhaustion and three days for card expiry. Notifications use live quota across supported periods, including those hidden from the ring. A run-out alert needs a valid forecast, and card alerts need expiry dates. Alert history is retained after restarting. macOS notification permissions and Focus settings still apply.
 
 **Play confetti when quota is restored** is separate from notifications. Turn it on to see **Preview Confetti**. Automatic confetti requires a detected quota recovery and honors Reduce Motion.
 
@@ -155,7 +172,7 @@ To test the display, click the app icon five times under **About**, enable debug
 
 ## Troubleshooting
 
-- **The ring shows a dash or quota is unavailable.** Check that the official Codex app or CLI is installed and signed in. If you use the desktop app, open it once and click refresh in CodexRing. A dash represents missing, loading, failed, or stale data.
+- **The ring shows a dash or quota is unavailable.** Check that the official Codex app or CLI is installed and signed in. If you use the desktop app, open it once and click refresh in CodexRing. Open the panel to see whether CodexRing is loading, offline, or waiting for valid quota. When available, it also shows the last successful refresh time. If the Mac is offline, queries resume automatically when the connection returns.
 - **The 5-hour quota or reset cards are missing.** These are displayed when the account’s Codex data includes them. You can still see the weekly quota when no 5-hour window is available.
 - **Both the ring and the menu bar icon are hidden.** Open CodexRing again from Applications, then restore either control under **Settings → Display**.
 - **The overlay stopped working after an update.** If the previous Accessibility permission is no longer valid, remove the old entry under **System Settings → Privacy & Security → Accessibility**, allow the current app, and enable the overlay again.

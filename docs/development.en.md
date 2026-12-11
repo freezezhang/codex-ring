@@ -20,6 +20,15 @@ CODEXRING_VERSION=0.8.0 zsh build.sh "$PWD/build/arm64/CodexRing.app" arm64
 
 Local builds include the official Sparkle feed and public key by default. When no `CODEXRING_BUILD_NUMBER` is specified, they offer updates from the official feed only for a newer release version. Set `CODEXRING_SPARKLE_PUBLIC_KEY` and `CODEXRING_UPDATE_FEED_URL` to use a separate feed, or set `CODEXRING_SPARKLE_PUBLIC_KEY` to an empty value to omit the updater.
 
+To check the updater, open the packaged app and go to **Settings → About**. Check that the GitHub icon and repository name open the project homepage, that **Check for Updates…** is present, and that enabling automatic checks enables the installation switch. If the updater controls are missing from a default build, inspect its bundle:
+
+```sh
+plutil -extract SUFeedURL raw build/CodexRing.app/Contents/Info.plist
+plutil -extract SUScheduledCheckInterval raw build/CodexRing.app/Contents/Info.plist
+```
+
+The default feed ends in `/releases/latest/download/appcast.xml` and the interval is `3600` seconds. The homepage icon is packaged from `assets/GitHubMark.pdf`.
+
 ## Localization
 
 CodexRing ships English, Simplified Chinese, Traditional Chinese, Japanese, and Korean. The app follows the system language by default and falls back to English. The selected language applies immediately to the menu, settings, quota panel, tooltips, accessibility labels, and subsequent notifications. System permission prompts follow macOS. Dates use Beijing time and the `yyyy.MM.dd HH:mm` format.
@@ -52,6 +61,14 @@ Optional native tests after the Swift suite:
 - Run `swift scripts/check-fullscreen.swift` with CodexRing open and Follow Codex disabled. It creates a temporary window and checks ring placement across full-screen transitions. Add `--space-diagnostics` to a CodexRing launch to log window and Space detection to standard error.
 
 For manual UI validation, check dragging and edge docking, theme changes, switching Spaces, maximized and full-screen windows, and crossing displays. Inspect the UI before and after a refresh and after switching back to the Space where the ring is pinned.
+
+### Quota and overlay regression checks
+
+| Change under test | Coverage |
+| --- | --- |
+| Rollover of a weekly or 5-hour window | [QuotaResetRefreshTests](../Tests/QuotaCoreTests/QuotaResetRefreshTests.swift) exercise refresh at the deadline, one retry at 15 seconds, and cancellation of that retry when a new window arrives. |
+| Low-quota alerts | [QuotaAlertsTests](../Tests/QuotaCoreTests/QuotaAlertsTests.swift) exercise the inclusive 10%, 5%, and 1% levels, a refresh that skips levels, and deduplication after restarting. |
+| Sidebar layout changes | [UsageOverlayTests](../Tests/QuotaCoreTests/UsageOverlayTests.swift) check the search area and centering of the 26 pt overlay. With Codex open, also verify that clicking the overlay opens the native usage menu and that collapsing and reopening the sidebar restores alignment. |
 
 ### Minimum macOS smoke test
 

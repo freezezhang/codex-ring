@@ -26,6 +26,15 @@ CODEXRING_VERSION=0.1.1 zsh build.sh "$PWD/build/arm64/CodexRing.app" arm64
 
 本地构建默认带有正式的 Sparkle 更新源和公钥。未指定 `CODEXRING_BUILD_NUMBER` 时，正式更新源只会提供版本号更高的更新。若要使用其他更新源，可设置 `CODEXRING_SPARKLE_PUBLIC_KEY` 和 `CODEXRING_UPDATE_FEED_URL`。将 `CODEXRING_SPARKLE_PUBLIC_KEY` 显式设为空值可关闭更新功能。
 
+验收更新功能时，打开打包后的应用，进入「设置 → 关于」。点击 GitHub 图标和仓库名应能打开项目主页；页面上应有「检查更新…」，开启自动检查后应能操作自动安装开关。如果默认构建缺少更新选项，可检查包内配置：
+
+```sh
+plutil -extract SUFeedURL raw build/CodexRing.app/Contents/Info.plist
+plutil -extract SUScheduledCheckInterval raw build/CodexRing.app/Contents/Info.plist
+```
+
+默认更新地址以 `/releases/latest/download/appcast.xml` 结尾，间隔为 `3600` 秒。项目主页的图标来自打包资源 `assets/GitHubMark.pdf`。
+
 ## 本地化
 
 支持 English、简体中文、繁體中文、日本語和 한국어。设置 → 通用 → **语言 → 界面语言** 可选“跟随系统”或指定语言，默认跟随系统：按 macOS 首选语言顺序匹配已支持的语言（`zh-CN`、`zh-SG` 归入简体中文，`zh-TW`、`zh-HK`、`zh-MO` 归入繁体中文，`ja-JP` 与 `ko-KR` 分别匹配日语和韩语），都不支持时使用英文。选择会保存，切换后设置、菜单、菜单栏面板、悬停提示、无障碍标签和之后发出的通知立即更新，无需重启；macOS 提供的系统窗口、权限弹窗及已经发出的通知保持原语言。日期仍统一为北京时间 `yyyy.MM.dd HH:mm`。
@@ -56,6 +65,14 @@ GitHub 托管 Intel 环境反复打开 SwiftUI 设置窗口时会阻塞，因此
 可选原生窗口集成检查：启动 CodexRing 并关闭“跟随 Codex”后运行 `swift scripts/check-fullscreen.swift`。它创建自己的临时窗口、进入并退出原生全屏，检查圆圈确实位于全屏显示器且退出后恢复原先可见状态及位置；完成后自动关闭测试窗口。若原绑定桌面在另一显示器的非活动空间，测试前后都不显示圆圈是正确行为。此检查会切换到测试窗口，不包含在默认单元测试中。启动 CodexRing 时附加 `--space-diagnostics` 可将自身窗口状态及全屏识别依据输出到标准错误，便于排查。
 
 拖动手感、贴边恢复、系统主题切换、普通最大化、原生全屏及桌面切换仍需在目标机器手动验收；离屏测试不等同于这些界面项目通过。验收：普通桌面 1 启动并固定圆圈，切到普通桌面 2 后应不显示，切回后位置保持；在其他应用进入全屏后检查圆圈、设置及调试窗口，退出全屏后确认原桌面位置；分别检查展开、贴边隐藏、跨屏、刷新期间的行为。
+
+### 额度与覆盖回归检查
+
+| 改动 | 核查内容 |
+| --- | --- |
+| 本周或 5 小时额度重置 | [QuotaResetRefreshTests](../Tests/QuotaCoreTests/QuotaResetRefreshTests.swift) 检查到点刷新、重置后 15 秒补查一次，以及取得新周期后取消补查。 |
+| 剩余额度提醒 | [QuotaAlertsTests](../Tests/QuotaCoreTests/QuotaAlertsTests.swift) 检查刚好达到 10%、5%、1% 时触发提醒，以及跨过多档、重启后去重的行为。 |
+| Codex 侧栏布局调整 | [UsageOverlayTests](../Tests/QuotaCoreTests/UsageOverlayTests.swift) 检查搜索范围和 26 点圆环的居中位置。打开 Codex 后，再验证点击覆盖圆环会打开原生用量菜单，折叠并重新展开侧栏后能恢复对齐。 |
 
 ### 最低 macOS 版本验收
 
