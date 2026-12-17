@@ -196,6 +196,6 @@ CodexRing 使用本机官方 Codex App Server 读取额度和账号显示信息�
 
 ## 构建与贡献
 
-在 macOS 上准备 Swift 工具链，运行 `zsh build.sh` 得到 `build/CodexRing.app`，运行 `zsh test.sh` 执行单元测试。对于 macOS 26 的原生图标构建，使用 Xcode 26 或更新版本。完整开发、测试、本地化及 Release 流程见 [开发说明](docs/development.md)。
+在 macOS 上准备 Swift 工具链，运行 `zsh macos/build.sh` 得到 `macos/build/CodexRing.app`，运行 `zsh macos/test.sh` 执行单元测试。对于 macOS 26 的原生图标构建，使用 Xcode 26 或更新版本。完整开发、测试、本地化及 Release 流程见 [开发说明](docs/development.md)。
 
 采用 [MIT 许可证](LICENSE)。欢迎提交变更，请先阅读 [贡献指南](CONTRIBUTING.zh-CN.md)。用量节奏等功能参考了 CodexBar，详见 [第三方声明](THIRD_PARTY_NOTICES.md)。历史版本改动见 [更新记录](CHANGELOG.md)。

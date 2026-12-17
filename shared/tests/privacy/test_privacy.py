@@ -1,15 +1,16 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
-SCANNER = Path(__file__).resolve().parents[2] / "scripts/check-privacy.py"
+SCANNER = Path(__file__).resolve().parents[3] / "scripts/check-privacy.py"
 
 
 class PrivacyTests(unittest.TestCase):
     def scan(self, *args, cwd=None):
-        return subprocess.run(["python3", str(SCANNER), *map(str, args)], cwd=cwd,
+        return subprocess.run([sys.executable, str(SCANNER), *map(str, args)], cwd=cwd,
                               capture_output=True, text=True)
 
     def test_binary_leaks_are_detected_without_echoing_values(self):
@@ -32,7 +33,7 @@ class PrivacyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "fixture"
             path.write_bytes(b"a" * 1_000_000)
-            result = subprocess.run(["python3", str(SCANNER), str(path)],
+            result = subprocess.run([sys.executable, str(SCANNER), str(path)],
                                     capture_output=True, timeout=5)
             self.assertEqual(result.returncode, 0)
 

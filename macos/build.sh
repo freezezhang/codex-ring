@@ -3,7 +3,7 @@ set -euo pipefail
 cd "${0:A:h}"
 export CLANG_MODULE_CACHE_PATH=/tmp/codex-quota-swift-module-cache
 export SWIFTPM_MODULECACHE_OVERRIDE=/tmp/codex-quota-swift-module-cache
-app_version=$(zsh scripts/release-version.sh)
+app_version=$(zsh ../scripts/release-version.sh)
 build_number="${CODEXRING_BUILD_NUMBER:-1}"
 if [[ ! "$build_number" =~ '^[1-9][0-9]*$' ]]; then
     print -u2 -- "CODEXRING_BUILD_NUMBER must be a positive integer."
@@ -35,8 +35,8 @@ build_options=(-c release --product CodexRing --triple "${target_arch}-apple-mac
 swift build "${build_options[@]}"
 bin_dir=$(swift build "${build_options[@]}" --show-bin-path)
 app_dir="${1:-$PWD/build/CodexRing.app}"
-swift -module-cache-path "$CLANG_MODULE_CACHE_PATH" scripts/make-icon.swift "$PWD/assets"
-iconutil -c icns "$PWD/assets/AppIcon.iconset" -o "$PWD/assets/AppIcon.icns"
+swift -module-cache-path "$CLANG_MODULE_CACHE_PATH" scripts/make-icon.swift "$PWD/../assets"
+iconutil -c icns "$PWD/../assets/AppIcon.iconset" -o "$PWD/../assets/AppIcon.icns"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources" "$app_dir/Contents/Frameworks"
 cp "$bin_dir/CodexRing" "$app_dir/Contents/MacOS/CodexRing"
 sparkle_framework="$bin_dir/Sparkle.framework"
@@ -44,7 +44,7 @@ test -d "$sparkle_framework"
 rm -rf "$app_dir/Contents/Frameworks/Sparkle.framework"
 ditto "$sparkle_framework" "$app_dir/Contents/Frameworks/Sparkle.framework"
 xcrun strip -S "$app_dir/Contents/MacOS/CodexRing"
-cp "$PWD/assets/AppIcon.icns" "$app_dir/Contents/Resources/AppIcon.icns"
+cp "$PWD/../assets/AppIcon.icns" "$app_dir/Contents/Resources/AppIcon.icns"
 # macOS 26 puts a stock background behind legacy icons. Supply a native icon
 # stack on current toolchains and retain the ICNS resource as a fallback.
 sdk_version=$(xcrun --sdk macosx --show-sdk-version)
@@ -53,8 +53,8 @@ if (( ${sdk_version%%.*} >= 26 )) && xcrun --find actool >/dev/null 2>&1; then
     icon_project="$build_scratch/AppIcon.icon"
     icon_output="$build_scratch/compiled-icon"
     mkdir -p "$icon_project/Assets" "$icon_output"
-    cp "$PWD/assets/AppIcon.icon.json" "$icon_project/icon.json"
-    cp "$PWD/assets/AppIcon.png" "$icon_project/Assets/CodexRing.png"
+    cp "$PWD/../assets/AppIcon.icon.json" "$icon_project/icon.json"
+    cp "$PWD/../assets/AppIcon.png" "$icon_project/Assets/CodexRing.png"
     if ! xcrun --sdk macosx actool --compile "$icon_output" --platform macosx \
         --minimum-deployment-target 13.0 --app-icon AppIcon \
         --output-partial-info-plist "$icon_output/Info.plist" "$icon_project" \
@@ -68,14 +68,14 @@ else
     rm -f "$app_dir/Contents/Resources/Assets.car"
 fi
 # Older snapshots load their menu template from a PNG; it now contains our own mark.
-if [[ -f "$PWD/assets/ChatGPTMenuIcon.png" ]]; then
-    cp "$PWD/assets/ChatGPTMenuIcon.png" "$app_dir/Contents/Resources/ChatGPTMenuIcon.png"
+if [[ -f "$PWD/../assets/ChatGPTMenuIcon.png" ]]; then
+    cp "$PWD/../assets/ChatGPTMenuIcon.png" "$app_dir/Contents/Resources/ChatGPTMenuIcon.png"
 else
     rm -f "$app_dir/Contents/Resources/ChatGPTMenuIcon.png"
 fi
-cp "$PWD/THIRD_PARTY_NOTICES.md" "$app_dir/Contents/Resources/THIRD_PARTY_NOTICES.md"
-cp "$PWD/LICENSE" "$app_dir/Contents/Resources/LICENSE"
-cp "$PWD/assets/GitHubMark.pdf" "$app_dir/Contents/Resources/GitHubMark.pdf"
+cp "$PWD/../THIRD_PARTY_NOTICES.md" "$app_dir/Contents/Resources/THIRD_PARTY_NOTICES.md"
+cp "$PWD/../LICENSE" "$app_dir/Contents/Resources/LICENSE"
+cp "$PWD/../assets/GitHubMark.pdf" "$app_dir/Contents/Resources/GitHubMark.pdf"
 # Every registered language ships as Sources/QuotaCore/Resources/<code>.lproj.
 development_region=$(sed -n 's/.*defaultLocalization: *"\([^"]*\)".*/\1/p' Package.swift)
 # Pre-localization versions have no resource bundle or defaultLocalization.
@@ -135,5 +135,5 @@ if [[ -n "$update_key" ]]; then
 fi
 codesign --force --sign - "$app_dir"
 codesign --verify --deep --strict "$app_dir"
-python3 scripts/check-privacy.py "$app_dir"
+python3 ../scripts/check-privacy.py "$app_dir"
 printf '%s\n' "Built $app_dir ($app_version, $target_arch; not launched or installed)."

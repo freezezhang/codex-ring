@@ -194,6 +194,6 @@ CodexRing reads quota and display information from the official Codex App Server
 
 ## Building and contributing
 
-On macOS with a Swift toolchain, run `zsh build.sh` to create `build/CodexRing.app` and `zsh test.sh` to run the test suite. Use Xcode 26 or later to compile the native macOS 26 icon resources. The developer guide covers build options, localization, tests, and the release workflow. [Developer guide](docs/development.en.md)
+On macOS with a Swift toolchain, run `zsh macos/build.sh` to create `macos/build/CodexRing.app` and `zsh macos/test.sh` to run the test suite. Use Xcode 26 or later to compile the native macOS 26 icon resources. The developer guide covers build options, localization, tests, and the release workflow. [Developer guide](docs/development.en.md)
 
 CodexRing is available under the [MIT License](LICENSE). See the [contribution guide](CONTRIBUTING.md) before submitting changes. Usage pacing and related features draw on CodexBar. [Third-party notices](THIRD_PARTY_NOTICES.md) · [Changelog](CHANGELOG.md)

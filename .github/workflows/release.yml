@@ -70,12 +70,12 @@ jobs:
           swift --version
           xcodebuild -version
       - name: Run tests on native hardware
-        run: zsh test.sh --ci
+        run: zsh macos/test.sh --ci
       - name: Build and package native app
         run: |
           set -euo pipefail
           app="$PWD/build/$TARGET_ARCH/CodexRing.app"
-          zsh build.sh "$app" "$TARGET_ARCH"
+          zsh macos/build.sh "$app" "$TARGET_ARCH"
           test "$(lipo -archs "$app/Contents/MacOS/CodexRing")" = "$TARGET_ARCH"
           test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$CODEXRING_VERSION"
           test "$(plutil -extract CFBundleIconName raw "$app/Contents/Info.plist")" = AppIcon
@@ -187,7 +187,7 @@ jobs:
           set -euo pipefail
           tools_dir=$(mktemp -d)
           trap 'rm -rf "$tools_dir"' EXIT
-          sparkle_version=$(python3 -c 'import json; print(next(pin["state"]["version"] for pin in json.load(open("Package.resolved"))["pins"] if pin["identity"] == "sparkle"))')
+          sparkle_version=$(python3 -c 'import json; print(next(pin["state"]["version"] for pin in json.load(open("macos/Package.resolved"))["pins"] if pin["identity"] == "sparkle"))')
           test "$sparkle_version" = 2.10.1
           curl --fail --silent --show-error --location \
             "https://github.com/sparkle-project/Sparkle/releases/download/$sparkle_version/Sparkle-$sparkle_version.tar.xz" \
