@@ -4,6 +4,8 @@
 
 # CodexRing
 
+[Windows x64 预览版与构建说明](windows/README.md)
+
 [English](README.md) · **简体中文**
 
 **在 Mac 上随时查看 Codex 额度。** 悬浮圆环适合快速看一眼，额度面板可以展开查看两个额度周期的进度、重置时间和重置卡。菜单栏面板还可查看 OpenAI API 费用。

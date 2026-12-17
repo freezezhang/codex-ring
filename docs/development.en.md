@@ -23,8 +23,8 @@ Local builds include the official Sparkle feed and public key by default. When n
 To check the updater, open the packaged app and go to **Settings → About**. Check that the GitHub icon and repository name open the project homepage, that **Check for Updates…** is present, and that enabling automatic checks enables the installation switch. If the updater controls are missing from a default build, inspect its bundle:
 
 ```sh
-plutil -extract SUFeedURL raw build/CodexRing.app/Contents/Info.plist
-plutil -extract SUScheduledCheckInterval raw build/CodexRing.app/Contents/Info.plist
+plutil -extract SUFeedURL raw macos/build/CodexRing.app/Contents/Info.plist
+plutil -extract SUScheduledCheckInterval raw macos/build/CodexRing.app/Contents/Info.plist
 ```
 
 The default feed ends in `/releases/latest/download/appcast.xml` and the interval is `3600` seconds. The homepage icon is packaged from `assets/GitHubMark.pdf`.

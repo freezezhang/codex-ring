@@ -4,6 +4,8 @@
 
 # CodexRing
 
+[Windows x64 preview and build instructions](windows/README.md)
+
 **English** · [简体中文](README.zh-CN.md)
 
 **Keep an eye on your Codex quota on macOS.** Check the floating ring at a glance, or open the quota panel for usage, reset times, and any available reset cards. The menu bar panel can also show OpenAI API costs.

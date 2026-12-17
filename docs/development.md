@@ -29,8 +29,8 @@ CODEXRING_VERSION=0.1.1 zsh macos/build.sh "$PWD/build/arm64/CodexRing.app" arm6
 验收更新功能时，打开打包后的应用，进入「设置 → 关于」。点击 GitHub 图标和仓库名应能打开项目主页；页面上应有「检查更新…」，开启自动检查后应能操作自动安装开关。如果默认构建缺少更新选项，可检查包内配置：
 
 ```sh
-plutil -extract SUFeedURL raw build/CodexRing.app/Contents/Info.plist
-plutil -extract SUScheduledCheckInterval raw build/CodexRing.app/Contents/Info.plist
+plutil -extract SUFeedURL raw macos/build/CodexRing.app/Contents/Info.plist
+plutil -extract SUScheduledCheckInterval raw macos/build/CodexRing.app/Contents/Info.plist
 ```
 
 默认更新地址以 `/releases/latest/download/appcast.xml` 结尾，间隔为 `3600` 秒。项目主页的图标来自打包资源 `assets/GitHubMark.pdf`。

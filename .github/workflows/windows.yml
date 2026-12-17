@@ -1,0 +1,21 @@
+name: Windows checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feature/windows-support]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: ./windows/test.ps1
+      - run: ./windows/build.ps1
