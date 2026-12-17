@@ -9,5 +9,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="../../assets/AppIcon-source.png" Link="icon.png" />
+    <EmbeddedResource Include="../../macos/Sources/QuotaCore/Resources/*/Localizable.strings">
+      <LogicalName>%(Identity)</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(WindowsUpdatePublicKey)" LogicalName="CodexRing.UpdateKey"
+                      Condition="'$(WindowsUpdatePublicKey)' != ''" />
   </ItemGroup>
 </Project>

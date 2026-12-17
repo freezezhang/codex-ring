@@ -1,220 +1,254 @@
 using System;
-using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace CodexRing;
 
-sealed class RingWindow : Window
+sealed partial class RingWindow : Window
 {
-    const string Settings = @"Software\CodexRing";
     readonly CancellationTokenSource stop = new();
-    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMinutes(5) };
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly Forms.NotifyIcon tray = new();
     readonly Grid face = new();
+    readonly Window strip = new();
     readonly bool smoke;
-    Quota[] rows = [];
-    bool used, busy;
-    string state = "";
+    bool busy, debug, moving;
+    double week = 38, hours = 77;
+    Snapshot data = Snapshot.Empty;
+    string status = "status.loading";
+    DateTimeOffset last, next, retry = DateTimeOffset.MaxValue;
+    DateTimeOffset? triggered;
+    static DateTimeOffset Now => DateTimeOffset.Now;
+    Quota[] All => debug ? [new(10080, week, Now.AddDays(3)), new(300, hours, Now.AddHours(2))]
+                         : data.Select(p.Pool);
+    Quota[] Live => All.Where(q => q.Reset == null || q.Reset > Now).ToArray();
+    Quota[] Selected
+    {
+        get
+        {
+            var live = Live;
+            var chosen = live.Where(q => q.Minutes == 300 ? p.Hours : p.Week).ToArray();
+            return chosen.Length == 0 ? live : chosen;
+        }
+    }
+    Quota? FocusRow => Selected.OrderBy(q => p.Center switch {
+        0 => -q.Minutes, 1 => q.Minutes, _ => q.Used >= 100 ? -1d :
+            Pace.Calculate(q, Now, p.Days)?.Exhaustion?.ToUnixTimeSeconds() ?? double.MaxValue
+    }).ThenByDescending(q => q.Used).FirstOrDefault();
+    string State => L(debug ? "status.debug" : busy ? "common.refreshing" :
+        status == "status.available" && Live.Length == 0 ? "status.expired" : status);
+    string Metric => L(p.Used ? "metric.used.short" : "metric.remaining.short");
+    string Period(Quota q) => L(q.Minutes == 300 ? "period.fiveHours.short" : "period.week.short");
+    double Value(Quota q) => p.Used ? q.Used : 100 - q.Used;
+    string Percent(Quota q) => $"{Value(q):0}%";
+    string Plan => data.Plan switch {
+        "pro" => "Pro 200", "prolite" => "Pro 100", "promax" => "Pro 500",
+        "self_serve_business_prolite" => "Business Premium", "" => L("panel.plan.missing"),
+        _ => char.ToUpperInvariant(data.Plan[0]) + data.Plan[1..]
+    };
+    static string Version => typeof(RingWindow).Assembly.GetName().Version!.ToString(3);
 
     [STAThread]
     static int Main(string[] args)
     {
-        using var mutex = new Mutex(true, @"Local\CodexRing.Windows", out var first);
-        if (!first) return 2;
-        return new Application().Run(new RingWindow(args.Contains("--smoke")));
+        bool test = args.Contains("--smoke");
+        using var mutex = new Mutex(true, test ? null : @"Local\CodexRing.Windows", out var first);
+        using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, test ? null : @"Local\CodexRing.Open");
+        if (!first) { signal.Set(); return 0; }
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var ring = new RingWindow(test);
+        app.MainWindow = ring;
+        var listener = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
+            ring.Dispatcher.BeginInvoke(ring.Settings), null, -1, false);
+        app.Dispatcher.BeginInvoke(() => ring.Start(args.Contains("--settings")));
+        int code = app.Run();
+        listener.Unregister(null);
+        GC.KeepAlive(mutex);
+        return code;
     }
 
-    static string T(string zh, string en) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? zh : en;
-
-    RingWindow(bool smoke)
+    RingWindow(bool test)
     {
-        this.smoke = smoke;
-        Title = "CodexRing";
-        Width = Height = 76;
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        ShowInTaskbar = false;
-        Topmost = AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        Content = face;
-        ShowActivated = false;
-
-        using var prefs = Registry.CurrentUser.OpenSubKey(Settings);
-        used = prefs?.GetValue("Used") is 1;
-        Left = prefs?.GetValue("Left") as int? ?? (SystemParameters.WorkArea.Right - 108);
-        Top = prefs?.GetValue("Top") as int? ?? 100;
-        if (Left < SystemParameters.VirtualScreenLeft || Top < SystemParameters.VirtualScreenTop ||
-            Left + Width > SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth ||
-            Top + Height > SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight)
+        smoke = test;
+        p = test ? new() { Language = "zh-Hans" } : Preferences.Load();
+        Translate();
+        Icon = new BitmapImage(new Uri("pack://application:,,,/icon.png"));
+        foreach (var w in new[] { this, strip })
         {
-            Left = SystemParameters.WorkArea.Right - 108;
-            Top = SystemParameters.WorkArea.Top + 100;
+            w.Title = w == this ? "CodexRing" : "CodexRing · " + L("strip");
+            w.WindowStyle = WindowStyle.None;
+            w.ResizeMode = ResizeMode.NoResize;
+            w.ShowInTaskbar = w.ShowActivated = false;
+            w.Topmost = w.AllowsTransparency = true;
+            w.Background = Brushes.Transparent;
+            w.Icon = Icon;
+            w.Closing += (_, e) => {
+                if (stop.IsCancellationRequested || Dispatcher.HasShutdownStarted || smoke) return;
+                e.Cancel = true;
+                Dispatcher.BeginInvoke(Quit);
+            };
+            w.UseLayoutRounding = true;
+            w.MouseRightButtonUp += (_, _) => Menu(w);
+            Point? down = null;
+            w.MouseLeftButtonDown += (_, e) => { down = e.GetPosition(w); };
+            w.MouseMove += (_, e) => {
+                if (down == null || e.LeftButton != MouseButtonState.Pressed || moving || p.Locked ||
+                    (w == this && overlayActive) || (down.Value - e.GetPosition(w)).Length < 4) return;
+                down = null;
+                moving = true;
+                try { w.DragMove(); Remember(w); }
+                finally { moving = false; }
+            };
+            w.MouseLeftButtonUp += (_, _) => {
+                if (down == null || moving) return;
+                down = null;
+                if (w == this && overlayActive) { InvokeUsage(); return; }
+                TogglePanel(w);
+            };
         }
-        MouseLeftButtonDown += (_, _) => { DragMove(); Save(); };
+        Content = face;
         ToolTipService.SetInitialShowDelay(face, 350);
         ToolTipService.SetShowDuration(face, 30000);
+        strip.SizeToContent = SizeToContent.WidthAndHeight;
+        tray.MouseClick += (_, e) => Dispatcher.BeginInvoke(() => {
+            if (e.Button == Forms.MouseButtons.Left) TogglePanel(null);
+            else if (e.Button == Forms.MouseButtons.Right) Menu(null);
+        });
+        tracking.Tick += (_, _) => Position();
+        timer.Tick += (_, _) => Tick();
+        MouseEnter += (_, _) => { if (p.AutoHide && !p.Follow && !p.Overlay) Position(); };
+    }
 
-        var menu = new ContextMenu();
-        void Add(string title, Action action)
+    void Start(bool open)
+    {
+        if (smoke) { Dispatcher.BeginInvoke(Smoke); return; }
+        Apply();
+        if (open) Settings();
+        timer.Start();
+        _ = Refresh();
+        _ = FetchCosts();
+    }
+
+    void Apply(bool save = false)
+    {
+        if (!p.Tray && (!p.Ring || p.HideMissing || p.Overlay) && !p.Strip) p.Tray = true;
+        if (!p.Week && !p.Hours) p.Week = true;
+        if (save && !smoke) p.Save();
+        SetTheme();
+        Draw();
+        Position();
+        tracking.Interval = TimeSpan.FromMilliseconds(p.Follow || p.Overlay ? 180 : 350);
+        tracking.IsEnabled = !smoke && (p.Follow || p.AutoHide || p.Overlay);
+        UpdatePanel();
+    }
+
+    void Menu(Window? source)
+    {
+        var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+        void Add(string key, Action action, bool check = false)
         {
-            var item = new MenuItem { Header = title };
+            var item = new MenuItem { Header = L(key), IsChecked = check };
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Add(T("立即刷新", "Refresh"), () => _ = Refresh());
-        var mode = new MenuItem { Header = T("显示已用", "Show used"), IsCheckable = true, IsChecked = used };
-        mode.Click += (_, _) => { used = mode.IsChecked; Save(); Draw(); };
-        menu.Items.Add(mode);
-        Add(T("显示或隐藏圆环", "Show or hide ring"), Toggle);
-        Add(T("退出", "Quit"), Close);
-        ContextMenu = menu;
+        Add("panel.windowTitle", () => TogglePanel(source));
+        Add("menu.refreshNow", ManualRefresh);
+        Add("common.settings", Settings);
+        menu.Items.Add(new Separator());
+        Add("menu.pin", () => { p.Locked = !p.Locked; Apply(true); }, p.Locked);
+        Add("settings.ring.show", () => { p.Ring = !p.Ring; Apply(true); }, p.Ring);
+        Add("strip", () => { p.Strip = !p.Strip; Apply(true); }, p.Strip);
+        menu.Items.Add(new Separator());
+        Add("menu.quit", Quit);
+        menu.IsOpen = true;
+    }
 
-        var source = new BitmapImage(new Uri("pack://application:,,,/icon.png"));
-        Icon = source;
-        var stream = Application.GetResourceStream(new Uri("icon.png", UriKind.Relative)).Stream;
-        using (stream)
-        using (var bitmap = new System.Drawing.Bitmap(stream))
-        using (var small = new System.Drawing.Bitmap(bitmap, 32, 32))
+    void Quit()
+    {
+        timer.Stop();
+        tracking.Stop();
+        stop.Cancel();
+        tray.Visible = false;
+        tray.Icon?.Dispose();
+        tray.Dispose();
+        Application.Current.Shutdown();
+    }
+
+    void Tick()
+    {
+        if (!debug && !busy)
         {
-            var handle = small.GetHicon();
-            try { tray.Icon = (System.Drawing.Icon)System.Drawing.Icon.FromHandle(handle).Clone(); }
-            finally { DestroyIcon(handle); }
-        }
-        tray.MouseClick += (_, e) => {
-            if (e.Button == Forms.MouseButtons.Left) Toggle();
-            if (e.Button == Forms.MouseButtons.Right)
+            var expired = All.Where(q => q.Reset <= Now).Max(q => q.Reset);
+            if (expired != null && expired != triggered)
             {
-                menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-                menu.IsOpen = true;
-            }
-        };
-        tray.Visible = true;
-        Closed += (_, _) => {
-            timer.Stop();
-            stop.Cancel();
-            tray.Visible = false;
-            tray.Icon?.Dispose();
-            tray.Dispose();
-        };
-        timer.Tick += (_, _) => _ = Refresh();
-        Loaded += (_, _) => {
-            if (smoke)
-            {
-                rows = [new(10080, 0, null), new(300, 72, null)];
+                triggered = expired;
+                retry = Now.AddSeconds(15);
                 Draw();
-                Dispatcher.InvokeAsync(Close, DispatcherPriority.ApplicationIdle);
-                return;
+                _ = Refresh();
             }
-            timer.Start();
-            _ = Refresh();
-        };
+            else if (Now >= retry || Now >= next)
+            {
+                if (Now >= retry) retry = DateTimeOffset.MaxValue;
+                _ = Refresh();
+            }
+        }
+        if (p.Theme == 0 && Now.Second % 10 == 0)
+        {
+            bool previous = dark;
+            SetTheme();
+            if (previous != dark) { Apply(); if (page != 4) BuildPage(); }
+        }
+        if (p.Costs && Now >= costsDue) _ = FetchCosts();
+        if (p.Updates && Now >= updateDue) _ = CheckUpdates();
+        UpdatePanel();
+        UpdateStatus();
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    static extern bool DestroyIcon(IntPtr handle);
-
-    void Toggle()
-    {
-        if (IsVisible) Hide(); else Show();
-    }
-
-    void Save()
-    {
-        if (smoke) return;
-        using var prefs = Registry.CurrentUser.CreateSubKey(Settings);
-        prefs.SetValue("Left", (int)Left);
-        prefs.SetValue("Top", (int)Top);
-        prefs.SetValue("Used", used ? 1 : 0);
-    }
+    void ManualRefresh() { _ = Refresh(); _ = FetchCosts(); }
 
     async Task Refresh()
     {
-        if (busy || smoke) return;
+        if (busy || debug || smoke) return;
         busy = true;
-        state = T("正在刷新", "Refreshing");
-        Draw();
+        UpdateStatus();
         try
         {
-            rows = await Task.Run(() => AppServer.Fetch(stop.Token));
-            state = rows.Length == 0 ? T("暂无额度数据", "No quota data") : "";
+            var result = await Task.Run(() => AppServer.Fetch(stop.Token));
+            if (debug || stop.IsCancellationRequested) return;
+            data = result;
+            status = All.Length == 0 ? "status.noData" : "status.available";
+            if (All.Length > 0)
+            {
+                last = Now;
+                if (!All.Any(q => q.Reset <= Now)) retry = DateTimeOffset.MaxValue;
+                Notify();
+            }
         }
-        catch (FileNotFoundException) { state = T("找不到 Codex", "Codex not found"); }
-        catch (OperationCanceledException) { state = T("读取超时", "Timed out"); }
-        catch (Exception) { state = T("读取失败，请检查 Codex 登录状态", "Check Codex sign-in"); }
+        catch (FileNotFoundException) { status = "status.missingCLI"; }
+        catch (OperationCanceledException) { status = "status.timeout"; }
+        catch (Exception) { status = "status.unavailable"; }
         finally
         {
             busy = false;
-            if (state.Length > 0) rows = [];
-            if (!stop.IsCancellationRequested) Draw();
-        }
-    }
-
-    double Value(Quota q) => used ? q.Used : 100 - q.Used;
-    static string Period(Quota q) => q.Minutes == 300 ? T("5 小时", "5 hours") : T("本周", "Week");
-
-    void Draw()
-    {
-        face.Children.Clear();
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            Point center = new(38, 38);
-            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(238, 17, 27, 43)), null, center, 38, 38);
-            for (int i = 0; i < Math.Max(1, rows.Length); i++)
+            next = Now.AddMinutes(p.Minutes);
+            if (!stop.IsCancellationRequested)
             {
-                double radius = 34 - 6 * i;
-                dc.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromRgb(53, 68, 87)), 4), center, radius, radius);
-                if (i >= rows.Length || Value(rows[i]) <= 0) continue;
-                var q = rows[i];
-                var color = q.Used switch {
-                    >= 90 => Colors.Tomato, >= 80 => Colors.DarkOrange,
-                    >= 70 => Colors.Gold, _ => Color.FromRgb(102, 205, 255)
-                };
-                var pen = new Pen(new SolidColorBrush(color), 4) {
-                    StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round
-                };
-                double fraction = Value(q) / 100;
-                if (fraction == 1) dc.DrawEllipse(null, pen, center, radius, radius);
-                else
-                {
-                    double angle = fraction * Math.Tau * (used ? 1 : -1);
-                    var arc = new StreamGeometry();
-                    using (var path = arc.Open())
-                    {
-                        path.BeginFigure(new(38, 38 - radius), false, false);
-                        path.ArcTo(new(38 + radius * Math.Sin(angle), 38 - radius * Math.Cos(angle)),
-                            new(radius, radius), 0, fraction > .5,
-                            used ? SweepDirection.Clockwise : SweepDirection.Counterclockwise, true, false);
-                    }
-                    dc.DrawGeometry(null, pen, arc);
-                }
+                if (status != "status.available" && !debug) data = Snapshot.Empty;
+                Draw();
+                UpdateStatus();
+                UpdatePanel();
+                if (settings != null && page is 0 or 2 or 3) BuildPage();
             }
         }
-        face.Children.Add(new Image { Source = new DrawingImage(visual.Drawing) });
-        var label = rows.Length == 0 ? (busy ? "…" : "—") : $"{Value(rows[0]):0}%";
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(new TextBlock { Text = label, Foreground = Brushes.White, FontSize = 16,
-            FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center });
-        if (rows.Length > 0)
-            stack.Children.Add(new TextBlock { Text = Period(rows[0]), Foreground = Brushes.LightBlue,
-                FontSize = 10, TextAlignment = TextAlignment.Center });
-        face.Children.Add(stack);
-
-        var metric = used ? T("已用", "used") : T("剩余", "left");
-        var details = rows.Select(q => $"{Period(q)}  {metric} {Value(q):0.#}%" +
-            (q.Reset is { } time ? $"  ·  {T("重置", "resets")} {time.LocalDateTime:MM/dd HH:mm}" : ""));
-        face.ToolTip = string.Join("\n", details.Append(state)).Trim();
-        tray.Text = rows.Length == 0 ? $"CodexRing · {state}" : $"CodexRing · {Period(rows[0])} {metric} {label}";
     }
 }

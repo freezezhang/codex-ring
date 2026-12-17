@@ -5,6 +5,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../app/Quota.cs;../app/AppServer.cs" />
+    <Compile Include="../app/Quota.cs;../app/AppServer.cs;../app/Updates.cs" />
   </ItemGroup>
 </Project>

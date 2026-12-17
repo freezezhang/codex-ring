@@ -40,7 +40,7 @@ public static class AppServer
         throw new FileNotFoundException();
     }
 
-    public static async Task<Quota[]> Fetch(CancellationToken stop)
+    public static async Task<Snapshot> Fetch(CancellationToken stop)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
         deadline.CancelAfter(TimeSpan.FromSeconds(18));
@@ -77,7 +77,18 @@ public static class AppServer
             await Receive(1);
             await input.WriteLineAsync("""{"method":"initialized","params":{}}""");
             await input.WriteLineAsync("""{"id":2,"method":"account/rateLimits/read","params":{}}""");
-            return Quota.Parse(await Receive(2));
+            var limits = await Receive(2);
+            JsonNode? account = null;
+            try
+            {
+                await input.WriteLineAsync("""{"id":3,"method":"account/read","params":{"refreshToken":false}}""");
+                account = (await Receive(3))?["account"];
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or OperationCanceledException)
+            {
+                // Account metadata is optional. Preserve valid quota data.
+            }
+            return Snapshot.Parse(limits, account);
         }
         finally
         {
