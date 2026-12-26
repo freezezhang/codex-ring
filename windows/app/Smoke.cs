@@ -64,7 +64,8 @@ sealed partial class RingWindow
             Apply();
             Show();
             CheckQuotaPresentation();
-            SavePreview(face,"ring");
+            CheckWindowTransparency();
+            SavePreview(this,"ring");
             CheckTray();
             await CheckQueries();
             CheckTime();
@@ -380,6 +381,20 @@ sealed partial class RingWindow
         p.Tray = true;
         p.Used = false;
         Draw();
+    }
+
+    void CheckWindowTransparency()
+    {
+        // Render the window itself so its theme background cannot hide behind a passing face-only test.
+        UpdateLayout();
+        int w = (int)ActualWidth, h = (int)ActualHeight;
+        var image = new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+        image.Render(this);
+        var pixels = new byte[w*h*4];
+        image.CopyPixels(pixels,w*4,0);
+        byte Alpha(int x,int y) => pixels[(y*w+x)*4+3];
+        Check(Alpha(0,0)==0 && Alpha(w-1,0)==0 && Alpha(0,h-1)==0 && Alpha(w-1,h-1)==0 &&
+            Alpha(w/2,h/2)>0, $"Ring window alpha: corners {Alpha(0,0)}/{Alpha(w-1,0)}/{Alpha(0,h-1)}/{Alpha(w-1,h-1)}, center {Alpha(w/2,h/2)}");
     }
 
     static void SavePreview(FrameworkElement content,string name)

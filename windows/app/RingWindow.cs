@@ -136,6 +136,7 @@ sealed partial class RingWindow : Window
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = ShowActivated = false;
         Topmost = AllowsTransparency = true;
+        Background = Brushes.Transparent;
         Closing += (_, e) => {
             if (stop.IsCancellationRequested || Dispatcher.HasShutdownStarted || smoke) return;
             e.Cancel = true;
