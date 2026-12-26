@@ -46,6 +46,7 @@ sealed partial class RingWindow
             settings = new Window { Width = 824, Height = Math.Min(756,SystemParameters.WorkArea.Height-32), MinWidth = 710, MinHeight = 480, Icon = Icon,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen, UseLayoutRounding = true,
                 FontFamily = new("Segoe UI, Microsoft YaHei UI"), FontSize = 14 };
+            settings.Activated += (_, _) => { if (page is 0 or 5) BuildPage(); };
             settings.Closed += (_, _) => { settings = null; taps = 0; page = 0; };
             settings.KeyDown += (_, e) => { if (e.Key == Key.Escape) settings?.Close(); };
             BuildPage();
@@ -197,9 +198,10 @@ sealed partial class RingWindow
                 overview.Margin = new(0,16,0,0);
                 body.Children.Add(overview);
                 Section("settings.startup.section");
-                using (var run = Registry.CurrentUser.OpenSubKey(RunKey))
-                    p.Login = run?.GetValue("CodexRing") != null;
+                string startup = StartupState();
+                p.Login = startup is "loginRegistered" or "loginBlocked";
                 Switch("settings.startup.launchAtLogin",p.Login,Login);
+                SystemRows(startup,"startupApps","startupapps");
                 Pick("settings.language.picker",[L("settings.language.system"),"English","简体中文","繁體中文","日本語","한국어"],
                     Array.IndexOf(codes,p.Language),i => { p.Language = codes[i]; Translate(); });
                 Section("settings.refresh.section");
@@ -257,6 +259,7 @@ sealed partial class RingWindow
             case 5:
                 Section("settings.alerts.section");
                 Switch("settings.alerts.toggle",p.Alerts,v => p.Alerts = v);
+                if (p.Alerts) SystemRows(NotificationState(),"settings.alerts.notificationSettings","notifications");
                 Switch("settings.alerts.low",p.Low,v => p.Low = v,p.Alerts);
                 if (p.Alerts && p.Low) Row("settings.alerts.low.threshold",Text("10%   /   5%   /   1%",14,Soft));
                 Switch("settings.alerts.prediction",p.Prediction,v => p.Prediction = v,p.Alerts);

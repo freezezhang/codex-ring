@@ -40,7 +40,10 @@ sealed class Preferences
     internal static Preferences Decode(string json)
     {
         var prefs = new Preferences();
-        using var fields = JsonDocument.Parse(json);
+        JsonDocument parsed;
+        try { parsed = JsonDocument.Parse(json); }
+        catch (JsonException) { return prefs; }
+        using var fields = parsed;
         if (fields.RootElement.ValueKind != JsonValueKind.Object) return prefs;
         foreach (var field in typeof(Preferences).GetFields(BindingFlags.Public | BindingFlags.Instance))
         {
@@ -63,6 +66,7 @@ sealed class Preferences
         prefs.CardLead = Math.Clamp(prefs.CardLead,1,30);
         prefs.FollowX = Math.Clamp(prefs.FollowX,0,1);
         prefs.FollowY = Math.Clamp(prefs.FollowY,0,1);
+        if (prefs.Language is not ("" or "en" or "zh-Hans" or "zh-Hant" or "ja" or "ko")) prefs.Language = "";
         prefs.Pool = Snapshot.Normalize(prefs.Pool);
         if (!prefs.Week && !prefs.Hours) prefs.Week = true;
         if (prefs.Budget <= 0) prefs.Budget = null;
@@ -109,6 +113,7 @@ sealed partial class RingWindow
         strings["organization"] = code switch {
             "zh-Hans" => "整个组织", "zh-Hant" => "整個組織", "ja" => "組織全体", "ko" => "전체 조직", _ => "Organization"
         };
+        SystemStrings(code);
         strings["keyError"] = code switch {
             "zh-Hans" => "无法访问本机保存的密钥，请重试", "zh-Hant" => "無法存取本機金鑰，請重試",
             "ja" => "保存したキーにアクセスできません。再試行してください", "ko" => "저장된 키에 액세스할 수 없습니다. 다시 시도하세요",

@@ -98,19 +98,28 @@ public record Snapshot(Dictionary<string, Quota[]> Pools, string Email, string P
 
 public record Pace(double Elapsed, DateTimeOffset? Exhaustion)
 {
-    public static Pace? Calculate(Quota q, DateTimeOffset now, int workDays)
+    public static Pace? Calculate(Quota q, DateTimeOffset now, int workDays, TimeZoneInfo? zone = null)
     {
         if (q.Used is not (>= 0 and < 100) || q.Reset is not { } end || end <= now ||
             end - now > TimeSpan.FromMinutes(q.Minutes)) return null;
         var start = end.AddMinutes(-q.Minutes);
         if (now <= start) return null;
-        int days = q.Minutes == 300 || workDays < 4 ? 7 : workDays;
+        int days = q.Minutes == 10080 && workDays is >= 4 and <= 6 ? workDays : 7;
+        zone ??= TimeZoneInfo.Local;
         var parts = new List<(DateTimeOffset From, DateTimeOffset To)>();
         for (var at = start; at < end;)
         {
-            DateTimeOffset next = at.LocalDateTime.Date.AddDays(1);
-            if (next > end) next = end;
-            if (((int)at.LocalDateTime.DayOfWeek + 6) % 7 < days) parts.Add((at, next));
+            var local = TimeZoneInfo.ConvertTime(at,zone);
+            var next = end;
+            if (days < 7)
+            {
+                var midnight = local.Date.AddDays(1);
+                while (zone.IsInvalidTime(midnight)) midnight = midnight.AddMinutes(1);
+                var boundary = new DateTimeOffset(midnight,zone.GetUtcOffset(midnight));
+                if (boundary <= at) return null;
+                if (boundary < end) next = boundary;
+            }
+            if (((int)local.DayOfWeek + 6) % 7 < days) parts.Add((at,next));
             at = next;
         }
         double total = parts.Sum(t => (t.To - t.From).TotalMinutes);

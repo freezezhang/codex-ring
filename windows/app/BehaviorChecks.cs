@@ -17,6 +17,131 @@ sealed partial class RingWindow
         if (!success) throw new InvalidOperationException(name);
     }
 
+    void CheckPanels()
+    {
+        string[] Lines() => Descendants<TextBlock>(details!).Select(t=>t.Text).ToArray();
+        var old = data;
+        testTime = Now;
+        data = new(new() { ["codex"] = [new(10080,38,Now.AddDays(3)),new(300,77,null)] },
+            "","",5,[Now.AddHours(168),Now.AddHours(72),Now.AddHours(24),Now,Now.AddHours(169)]);
+        SetDebug(true);
+        var baseline = Now;
+        foreach (var source in new Window?[] {null,this})
+        {
+            testTime = baseline;
+            dismissed = default;
+            TogglePanel(source);
+            Check(compact == (source != null) && Lines().Contains(L("status.debug")),"D02 badge");
+            var cards = Descendants<TextBlock>(details!).Where(t=>t.Text.StartsWith("◷")).ToArray();
+            Check(cards.Length == 5 && cards[2].Text.Contains(Duration(TimeSpan.FromHours(24),true)) &&
+                cards[3].Text.Contains(L("cards.expired")) &&
+                cards.Select(t=>t.Foreground.ToString()).SequenceEqual(
+                    new[]{Hue(72),Hue(85),Hue(95),Hue(95),Soft}.Select(b=>b.ToString())),"T07 rolling boundaries");
+            var end = All[1].Reset;
+            var before = ResetText(All[1]);
+            var first = details!.Children[0];
+            Check(Lines().Contains(before),"D01 initial");
+            for (int i=0;i<60;i++) { testTime = Now.AddSeconds(1); PanelTick(); }
+            Check(All[1].Reset == end && !Lines().Contains(before) && Lines().Contains(ResetText(All[1])) &&
+                first == details.Children[0],"D01/U10 +60s");
+        }
+        TogglePanel(this);
+        Check(panel==null && clockUpdates.Count==0,"U04 same anchor closes");
+        dismissed=default;
+        SetDebug(false);
+        data=old;
+        testTime=null;
+        status="status.available";
+        received=Now.AddSeconds(-301);
+        TogglePanel(null);
+        Check(!Lines().Any(s=>s.StartsWith("◷")),"T07 stale");
+        panel!.Close();
+        received=Now;
+        dismissed=default;
+        var work = new Rect(-1920,-250,1920,1080);
+        foreach (int x in new[]{-1920,-64})
+        foreach (int y in new[]{-250,766})
+        {
+            var ring = new Rect(x,y,64,64);
+            var frame = new Rect(PanelOrigin(work,ring,null,266,348),new Size(266,348));
+            Check(work.Contains(frame) && !ring.IntersectsWith(frame),"U04 panel bounds");
+        }
+        var entries = MakeMenu().Items.OfType<MenuItem>().ToArray();
+        Check(entries.Select(i=>i.Header).SequenceEqual(new[]{L("menu.refreshNow"),L("menu.pin"),L("menu.hideRing"),
+            L("common.settings"),L("menu.quit")}),"U09 order");
+        busy=true;
+        p.Overlay=true;
+        var disabled = MakeMenu().Items.OfType<MenuItem>().ToArray();
+        Check(!disabled[0].IsEnabled && !disabled[1].IsEnabled && disabled[1].IsChecked,"U09/W07 disabled");
+        busy=p.Overlay=false;
+        Apply();
+    }
+
+    void CheckMeter()
+    {
+        foreach (bool isUsed in new[]{false,true})
+        foreach (int ticks in new[]{0,1,2})
+        {
+            p.Used=isUsed;
+            p.Ticks=ticks;
+            var bar = Meter(isUsed ? 80 : 20,80,5,()=>new(.3,null));
+            bar.Measure(new Size(200,8));
+            bar.Arrange(new Rect(0,0,200,8));
+            bar.UpdateLayout();
+            var marks = (Canvas)bar.Children[1];
+            var marker = (FrameworkElement)marks.Children[marks.Children.Count-1];
+            Check(marks.Children.Count == (ticks==0 ? 1 : 5) && marker.Visibility == Visibility.Visible &&
+                Math.Abs(Canvas.GetLeft(marker)+1.5-(isUsed ? 60:140)) < .01 &&
+                bar.ColumnDefinitions[0].Width.Value == (isUsed ? 80 : 20),"T04 mirrored meter");
+            clockUpdates.Clear();
+        }
+        p.Used=false;
+        p.Ticks=1;
+    }
+
+    void CheckSettingsState()
+    {
+        var corrupted = Preferences.Decode("""{"Language":"bad","Theme":12,"Size":-1,"X":-1050.5,"Hours":true,"CardLead":60}""");
+        Check(corrupted.Language=="" && corrupted.Theme==0 && corrupted.Size==64 && corrupted.X==-1050.5 &&
+            corrupted.Hours && corrupted.CardLead==30 && Preferences.Decode("{bad").Week,"S04 recovery");
+        const string exe = @"C:\My Files\CodexRing.exe";
+        Check(Startup(null,exe,null)=="login.disabled" && Startup("\""+exe+"\"",exe,[2])=="loginRegistered" &&
+            Startup(exe,exe,[3])=="loginBlocked" && Startup(exe,exe,[99])=="login.unknown" &&
+            Startup("missing",exe,null)=="loginMoved","S03 registration");
+        Check(Notifications(0,5)=="notificationsDisabled" && Notifications(1,5)=="notificationsReady" &&
+            Notifications(null,6)=="notificationsQuiet" && Notifications(null,0)=="login.unknown","N06 status");
+        page = 2;
+        Button Control(string key) => Descendants<Button>(body).Single(b =>
+            System.Windows.Automation.AutomationProperties.GetName(b)==L(key));
+        p.Week = false;
+        BuildPage();
+        Check(!Control("period.fiveHours.quota").IsEnabled && Control("period.week.quota").IsEnabled &&
+            Descendants<TextBlock>(body).Any(t=>t.Text==L("settings.ring.center.automatic",Period(Selected[0]))),"S02 hours");
+        p.Week = true;
+        p.Hours = false;
+        BuildPage();
+        Check(!Control("period.week.quota").IsEnabled && Control("period.fiveHours.quota").IsEnabled,"S02 week");
+        p.Hours = true;
+        BuildPage();
+        Check(Control("settings.ring.center").IsEnabled,"S02 both");
+        page = 5;
+        p.Alerts = true;
+        BuildPage();
+        Check(Descendants<Button>(body).Any(b=>b.Content?.ToString()==L("settings.alerts.notificationSettings")),"N06 settings");
+        p.Alerts = false;
+        page = 0;
+        BuildPage();
+    }
+
+    static System.Collections.Generic.IEnumerable<T> Descendants<T>(DependencyObject root) where T:DependencyObject
+    {
+        foreach (var item in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            if (item is T found) yield return found;
+            foreach (var nested in Descendants<T>(item)) yield return nested;
+        }
+    }
+
     async Task CheckQueries()
     {
         var saved = data;

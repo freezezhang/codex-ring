@@ -69,7 +69,10 @@ sealed partial class RingWindow
             await CheckQueries();
             CheckTime();
             CheckIdentity();
+            CheckMeter();
+            CheckPanels();
             Settings();
+            CheckSettingsState();
             for (page = 0; page <= 7; page++)
             {
                 p.Theme = page == 2 ? 2 : 1;
@@ -167,6 +170,17 @@ sealed partial class RingWindow
         if (!Ratio(card).Contains("125%")) throw new InvalidOperationException("Over budget");
         p.Used = false;
         if (!Ratio(CostCard()).EndsWith(" 0%")) throw new InvalidOperationException("Negative remaining");
+        var savedPlan = identity;
+        identity = identity with { Plan = "" };
+        Check(!Descendants<TextBlock>(CostCard()).Any(t=>t.Text.Contains('%')) &&
+            ((Grid)CostCard().Children[0]).Children.OfType<TextBlock>().Last().ToolTip?.ToString() == "proj_fixture","B09 project no budget");
+        identity = savedPlan;
+        costStatus="api.error.permission";
+        Check(Descendants<Button>(CostCard()).Count()==2,"B09 recovery actions");
+        costStatus="api.status.connected";
+        costFetched = Now.AddMinutes(-16);
+        Check(Descendants<Button>(CostCard()).Count()==2 && !Descendants<TextBlock>(CostCard()).Any(t=>t.Text.Contains('$')),
+            "B09 expired cost");
         costFetched = Now.AddMinutes(-5);
         if (!CostsNeeded) throw new InvalidOperationException("5 minute cost threshold");
         SetOffline(true);

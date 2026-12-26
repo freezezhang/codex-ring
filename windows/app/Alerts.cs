@@ -59,6 +59,7 @@ sealed partial class RingWindow
 
     void Balloon(string title, string text)
     {
+        if (NotificationState() == "notificationsDisabled") return;
         var target = hoursTray.Visible && !tray.Visible ? hoursTray : tray;
         if (!target.Visible) { PaintTray(target,null); target.Visible = true; }
         target.ShowBalloonTip(6000,title,text,Forms.ToolTipIcon.Info);
@@ -77,42 +78,20 @@ sealed partial class RingWindow
         if (debug || smoke || Invalid) return;
         var context = identity.Email + "|" + data.Resolve(p.Pool);
         var account = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(context)))[..16];
-        var now = Now;
-        bool restored = false;
-        int originalCount = p.History.Count;
-        Reminders.Prune(p.History,now);
-        bool changed = originalCount != p.History.Count;
-        bool Record(string key)
+        bool enabled = p.Alerts && NotificationState() != "notificationsDisabled";
+        var result = reminders.Evaluate(p.History,account,Live,data.Cards,received,Now,
+            new(enabled && p.Low,enabled && p.Prediction,enabled && p.Restored,enabled && p.Expiry,
+                p.Lead,p.CardLead,p.Days));
+        foreach (var notice in result.Notices)
         {
-            if (!Reminders.Once(p.History,key,now)) return false;
-            changed = true;
-            return true;
+            string key = "alert."+notice.Kind;
+            string amount = Math.Round(notice.Value,MidpointRounding.AwayFromZero).ToString("0");
+            string body = notice.Date is {} date ? L(key+".body",Beijing(date)) :
+                L(key+".body",amount,Reminders.Level(notice.Value) ?? 0);
+            Balloon(L(key+".title",L(notice.Minutes == 300 ? "period.fiveHours.quota" : "period.week.quota")),body);
         }
-        foreach (var q in Live)
-        {
-            string cycle = $"{account}/{q.Minutes}/" + (q.Reset?.ToUnixTimeSeconds().ToString() ?? "unknown");
-            double left = 100-q.Used!.Value;
-            if (reminders.Recovered(account,q,received) && Record("restore/"+cycle))
-            {
-                restored = true;
-                if (p.Alerts && p.Restored) Balloon(L("alert.restored.title",Period(q)),L("alert.restored.body",left.ToString("0")));
-            }
-            if (!p.Alerts) continue;
-            if (p.Low && Reminders.Level(left) is int level && Record($"low/{cycle}/{level}"))
-            {
-                Balloon(L("alert.low.title",Period(q)),L("alert.low.body",left.ToString("0"),level));
-                foreach (int n in new[] { 1,5,10 }.Where(n => n > level)) Record($"low/{cycle}/{n}");
-            }
-            if (p.Prediction && left > 0 && Pace.Calculate(q,now,p.Days)?.Exhaustion is {} due &&
-                due > now && due <= now.AddMinutes(p.Lead) && Record("prediction/"+cycle))
-                Balloon(L("alert.prediction.title",Period(q)),L("alert.prediction.body",Math.Ceiling((due-now).TotalMinutes)));
-        }
-        if (p.Alerts && p.Expiry)
-            foreach (var card in data.Cards.Where(t => t > now && t <= now.AddDays(p.CardLead)))
-                if (Record($"card/{account}/{card.ToUnixTimeSeconds()}"))
-                    Balloon(L("alert.card.title"),L("alert.card.body",Beijing(card)));
-        if (restored && p.Confetti) Celebrate();
-        if (changed) p.Save();
+        if (result.Recovered && p.Confetti) Celebrate();
+        if (result.Changed) p.Save();
     }
 
     void Celebrate()

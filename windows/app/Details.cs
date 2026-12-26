@@ -15,6 +15,7 @@ sealed partial class RingWindow
     Window? panel;
     StackPanel? details;
     bool compact;
+    System.Drawing.Point? trayPoint;
     DateTimeOffset dismissed;
     Window? anchor, dismissedAnchor;
     readonly List<Action> clockUpdates = new();
@@ -66,6 +67,8 @@ sealed partial class RingWindow
         if ((Now-dismissed).TotalMilliseconds < 180 && dismissedAnchor == source) return;
         anchor = source;
         compact = source == this;
+        trayPoint = compact ? null : System.Windows.Forms.Cursor.Position;
+        ScheduleTuck();
         double width = compact ? 266 : 342;
         panel = new Window {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
@@ -109,7 +112,7 @@ sealed partial class RingWindow
                 if (panel == sender && panel is { IsVisible: true, IsActive: false }) panel.Close();
             });
         };
-        panel.Closed += (_, _) => { panel = null; details = null; anchor = null; refreshButton = null; clockUpdates.Clear(); };
+        panel.Closed += (_, _) => { panel = null; details = null; anchor = null; refreshButton = null; clockUpdates.Clear(); ScheduleTuck(); };
         panel.Loaded += (_, _) => FitPanel();
         panel.SizeChanged += (_, _) => FitPanel();
         if (!smoke && p.Motion && SystemParameters.ClientAreaAnimation)
@@ -129,22 +132,32 @@ sealed partial class RingWindow
     {
         if (panel == null || !panel.IsLoaded) return;
         var area = WorkArea(anchor ?? panel);
-        double width = panel.Width, height = panel.ActualHeight;
-        double x = area.Right-width-10, y = area.Bottom-height-10;
-        if (anchor is {} w)
+        var dpi = VisualTreeHelper.GetDpi(panel);
+        Rect? ring = anchor is {} w ? new Rect(w.Left,w.Top,w.ActualWidth,w.ActualHeight) : null;
+        Point? pointer = trayPoint is {} t ? new Point(t.X/dpi.DpiScaleX,t.Y/dpi.DpiScaleY) : null;
+        var point = PanelOrigin(area,ring,pointer,panel.Width,panel.ActualHeight);
+        panel.Left = point.X;
+        panel.Top = point.Y;
+    }
+
+    static Point PanelOrigin(Rect area,Rect? ring,Point? pointer,double width,double height)
+    {
+        double x = (pointer?.X ?? area.Right)-width/2;
+        double y = pointer is {} pt && pt.Y < area.Top+area.Height/2 ? area.Top+8 : area.Bottom-height-8;
+        if (ring is {} w)
         {
-            x = w.Left+w.ActualWidth+8;
-            y = w.Top+(w.ActualHeight-height)/2;
+            x = w.Right+8;
+            y = w.Top+(w.Height-height)/2;
             if (x+width > area.Right-8) x = w.Left-width-8;
             if (x < area.Left+8)
             {
-                x = w.Left+(w.ActualWidth-width)/2;
+                x = w.Left+(w.Width-width)/2;
                 y = w.Top-height-8;
-                if (y < area.Top+8) y = w.Top+w.ActualHeight+8;
+                if (y < area.Top+8) y = w.Bottom+8;
             }
         }
-        panel.Left = Math.Clamp(x,area.Left+8,Math.Max(area.Left+8,area.Right-width-8));
-        panel.Top = Math.Clamp(y,area.Top+8,Math.Max(area.Top+8,area.Bottom-height-8));
+        return new(Math.Clamp(x,area.Left+8,Math.Max(area.Left+8,area.Right-width-8)),
+            Math.Clamp(y,area.Top+8,Math.Max(area.Top+8,area.Bottom-height-8)));
     }
 
     void PanelTick()
@@ -174,6 +187,7 @@ sealed partial class RingWindow
                 return;
             }
             marker.Visibility = Visibility.Visible;
+            marker.ToolTip = g.ToolTip;
             marker.Fill = current.Elapsed*100 < used ? B("E14152") : B("00AD75");
             Canvas.SetLeft(marker,(p.Used ? current.Elapsed : 1-current.Elapsed)*marks.ActualWidth-1.5);
         }
@@ -218,6 +232,7 @@ sealed partial class RingWindow
         }
         var s = new StackPanel();
         if (!compact) s.Children.Add(Text(L("panel.subscription"),16,Ink,true));
+        if (debug) s.Children.Add(Text(L("status.debug"),14,Accent,true));
         if (Live.Length == 0) s.Children.Add(Text(State,14,Soft));
         foreach (var q in Slots.Reverse().Where(_ => Live.Length > 0))
         {
@@ -240,11 +255,13 @@ sealed partial class RingWindow
                 s.Children.Add(Pair(title,reset,13));
             }
             Pace? CurrentPace() => p.Pace ? Pace.Calculate(q,Now,p.Days) : null;
-            s.Children.Add(Meter(Value(q),used,q.Minutes == 300 ? 5 : p.Days,CurrentPace));
+            var meter = Meter(Value(q),used,q.Minutes == 300 ? 5 : p.Days,CurrentPace);
+            s.Children.Add(meter);
             var info = Text("",12,Soft);
             info.TextWrapping = TextWrapping.Wrap;
             info.ToolTip = L("pace.explanation",q.Minutes == 10080 && p.Days is >=4 and <=6 ?
                 L("pace.basis.workDays",p.Days) : L("pace.basis.elapsed"));
+            meter.ToolTip = info.ToolTip;
             s.Children.Add(info);
             void UpdateQuota()
             {

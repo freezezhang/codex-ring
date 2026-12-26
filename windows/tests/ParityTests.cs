@@ -27,6 +27,17 @@ static class ParityTests
         var ny = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
         var march = BillingPeriod.At(DateTimeOffset.Parse("2026-03-15T10:00:00Z"),7,ny);
         expect("B10 DST", march.Start.Hour == 0 && march.End.Hour == 0 && march.Start.Offset != march.End.Offset);
+        var sat = DateTimeOffset.Parse("2026-03-07T00:00:00-05:00");
+        var sun = DateTimeOffset.Parse("2026-03-08T12:00:00-04:00");
+        var sample = new Quota(10080,80,sat.AddDays(4));
+        Pace? At(DateTimeOffset time,int days) => Pace.Calculate(sample,time,days,ny);
+        expect("T03 DST weekend", At(sat,5) == At(sun,5) &&
+            At(sat,5)?.Exhaustion == DateTimeOffset.Parse("2026-03-09T18:00:00-04:00"));
+        expect("T03 4/5/6 days",Math.Abs(At(sun,4)!.Elapsed-48d/97)<1e-9 &&
+            Math.Abs(At(sun,5)!.Elapsed-72d/121)<1e-9 && Math.Abs(At(sun,6)!.Elapsed-96d/145)<1e-9);
+        expect("T03 midnight",At(sat.AddSeconds(-1),5)!.Elapsed < At(sat,5)!.Elapsed &&
+            At(sat,7)==At(sat,0) && At(sat,7)!.Elapsed<At(sun,7)!.Elapsed);
+        expect("T03 short cycle",Pace.Calculate(new(300,50,sun.AddHours(4)),sun,4,ny)?.Exhaustion == sun.AddHours(1));
         const string first = """
             {"data":[{"results":[{"object":"organization.costs.result","amount":{"value":12.50,"currency":"usd"}}]}],"has_more":true,"next_page":"p2"}
             """;
@@ -67,5 +78,45 @@ static class ParityTests
         expect("N04 duplicate",Reminders.Once(receipts,"a",now) && !Reminders.Once(receipts,"a",now));
         Reminders.Prune(receipts,now.AddDays(35));
         expect("N04 prune",receipts.Count == 0);
+        var all = new Reminders.Options(true,true,true,true,60,3,7);
+        Reminders.Result Sample(double left,int seconds,DateTimeOffset? end = null,Reminders.Options? config = null,
+            string pool = "a",DateTimeOffset[]? cards = null)
+        {
+            var t = now.AddSeconds(seconds);
+            return engine.Evaluate(receipts,pool,[new(300,100-left,end)],cards ?? [],t,t,config ?? all);
+        }
+        engine.Reset();
+        expect("N02 no reset",Sample(9,0).Notices.Count == 1 && Sample(9,1).Notices.Count == 0 &&
+            Sample(4,2).Notices.Count == 1 && Sample(1,3).Notices.Count == 1);
+        expect("N02 missing reset restored",!Sample(12,4,now.AddHours(1)).Recovered);
+        foreach (int lead in new[] { 15,30,60,120 })
+        {
+            receipts.Clear();
+            engine.Reset();
+            var config = all with { Lead = lead };
+            var notices = Sample(5,0,now.AddHours(4),config).Notices;
+            expect("N03 both "+lead,notices.Select(n=>n.Kind).SequenceEqual(["low","prediction"]));
+            expect("N03 no repeats",Sample(5,1,now.AddHours(4),config).Notices.Count == 0);
+        }
+        receipts.Clear();
+        engine.Reset();
+        expect("N03 no warmup",Sample(5,0,now.AddMinutes(299),all with { Low=false }).Notices.Count == 0);
+        expect("N03 depleted",Sample(0,1,now.AddHours(2)).Notices.All(n=>n.Kind!="prediction"));
+        receipts.Clear();
+        engine.Reset();
+        expect("N04 jump",Sample(12,0).Notices.Count == 0 && Sample(1,1).Notices.Count == 1 && receipts.Count == 3);
+        engine.Reset();
+        expect("N04 restart",Sample(5,2).Notices.Count == 0 && Sample(5,2,pool:"b").Notices.Count == 1);
+        var cards = new[] {now,now.AddSeconds(-1),now.AddDays(1),now.AddDays(1),now.AddDays(30)};
+        receipts.Clear();
+        engine.Reset();
+        expect("N05 expiry",Sample(90,0,cards:cards).Notices is [{ Kind:"card" }] &&
+            Sample(90,1,config:all with { CardLead=30 },cards:cards).Notices is [{ Kind:"card" }]);
+        receipts.Clear();
+        engine.Reset();
+        var off = new Reminders.Options(false,false,false,false,60,3,7);
+        engine.Evaluate(receipts,"a",[new(300,100,null),new(10080,100,null)],[],now,now,off);
+        var result = engine.Evaluate(receipts,"a",[new(300,0,null),new(10080,0,null)],[],now.AddSeconds(5),now.AddSeconds(5),off);
+        expect("N07 two recoveries one celebration",result.Notices.Count == 0 && result.Recovered && receipts.Count==2);
     }
 }

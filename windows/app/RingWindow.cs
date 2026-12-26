@@ -167,7 +167,8 @@ sealed partial class RingWindow : Window
         UpdatePanel();
     }
 
-    void Menu()
+    ContextMenu? activeMenu;
+    ContextMenu MakeMenu()
     {
         var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
         void Add(string key, Action action, bool check = false, bool enabled = true)
@@ -176,16 +177,23 @@ sealed partial class RingWindow : Window
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        panel?.Close();
         Add("menu.refreshNow",ManualRefresh,false,!busy && !debug && !network.Offline);
         Add("menu.pin",() => Change(() => p.Locked = !p.Locked),p.Overlay || p.Locked,!p.Overlay);
         Add(p.Ring ? "menu.hideRing" : "settings.ring.show",() => Change(() => p.Ring = !p.Ring));
         Add("common.settings",Settings);
         menu.Items.Add(new Separator());
         Add("menu.quit",Quit);
+        return menu;
+    }
+
+    void Menu()
+    {
+        if (menuOpen) return;
+        panel?.Close();
+        var menu = activeMenu = MakeMenu();
         menuOpen = true;
         ScheduleTuck();
-        menu.Closed += (_, _) => { menuOpen = false; ScheduleTuck(); };
+        menu.Closed += (_, _) => { activeMenu = null; menuOpen = false; ScheduleTuck(); };
         menu.IsOpen = true;
     }
 
