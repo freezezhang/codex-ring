@@ -183,7 +183,7 @@ sealed partial class RingWindow
                     (size<=32 ? dual ? 1.25:2 : dual ? 2:Math.Max(2.6,size*.048)))<.01,"U06 ring widths");
                 var text = Descendants<TextBlock>(layout).Select(t=>t.Text).ToArray();
                 Check(text[0]==(dual ? "0" : "100")+(size>32 ? "%" : "") &&
-                    (size<=32 ? text.Length==1 : text[1]==L(dual ? "ring.caption.week" : "ring.caption.fiveHours",Metric)),
+                    (size<=32 ? text.Length==1 : text[1]==Metric),
                     "U06 captions");
             }
         }
@@ -196,7 +196,16 @@ sealed partial class RingWindow
         foreach (bool used in new[]{true,false})
         {
             p.Used=used;
+            var centerSetting=p.Center;
+            foreach (int center in new[]{0,1,2})
+            {
+                p.Center=center;
+                Draw();
+                Check(Descendants<TextBlock>(face).Last().Text==(used ? "已用" : "剩余"),"U06 metric-only caption");
+            }
+            p.Center=centerSetting;
             Draw();
+            if (used) SavePreview(this,"ring-used");
             var drawing=(DrawingGroup)((DrawingImage)((Image)((Grid)face.Children[0]).Children[0]).Source).Drawing;
             var arcs=drawing.Children.OfType<GeometryDrawing>().Where(d=>d.Geometry is StreamGeometry).ToArray();
             Check(arcs.Length==2 && arcs[0].Pen.Brush.ToString()==Hue(38).ToString() &&

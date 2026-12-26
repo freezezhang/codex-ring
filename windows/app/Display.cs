@@ -214,8 +214,7 @@ sealed partial class RingWindow
                 L(network.Offline ? "caption.offline" : Stale || Selected.Any(x=>x.Reset<=Now) ? "caption.stale" :
                     busy ? "caption.loading" : status == "status.timeout" ? "caption.timeout" :
                     status == "status.missingCLI" ? "caption.notConnected" : "caption.unknown") :
-                center.Minutes == 300 ? L("ring.caption.fiveHours",Metric) :
-                rows.Length == 2 ? L("ring.caption.week",Metric) : Metric;
+                Metric;
             var sub = Text(caption,Math.Max(8,size*.13),Soft,true);
             sub.MaxWidth = size*.68;
             sub.HorizontalAlignment = HorizontalAlignment.Center;
