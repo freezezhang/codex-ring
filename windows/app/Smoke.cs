@@ -72,6 +72,7 @@ sealed partial class RingWindow
             CheckMeter();
             CheckPanels();
             CheckRings();
+            CheckPositioning();
             Settings();
             CheckSettingsState();
             for (page = 0; page <= 7; page++)

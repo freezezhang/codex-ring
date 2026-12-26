@@ -17,7 +17,8 @@ sealed class Preferences
     public bool Ring = true, Tray = true, Number = true, Week = true, Hours, AutoHide = true,
         Motion = true, Pace = true, Low = true, Restored = true, Prediction = true, Expiry = true;
     public int Size = 64, Center, Minutes = 1, Theme, Days = 7, Ticks = 1, Lead = 60, CardLead = 3;
-    public double? X, Y;
+    public double? X, Y, FreeU, FreeV;
+    public string DisplayId = "";
     public double FollowX = 1, FollowY;
     public string Language = "", Pool = "", Project = "";
     public bool Costs;

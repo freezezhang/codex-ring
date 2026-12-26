@@ -17,6 +17,59 @@ sealed partial class RingWindow
         if (!success) throw new InvalidOperationException(name);
     }
 
+    void CheckPositioning()
+    {
+        var display = new System.Drawing.Rectangle(-1920,0,1920,1080);
+        var b = new Bounds {Left=-1920,Right=0,Top=0,Bottom=1080};
+        Check(CoversScreen(b,display),"W03 fullscreen");
+        b.Bottom=1040;
+        Check(!CoversScreen(b,display) && IsContent(b,1.5,false,false) && !IsContent(b,1,true,false) &&
+            !IsContent(b,1,false,true),"W03/W04 maximized and helper");
+        Check(!IsContent(new Bounds{Right=470,Bottom=460},1.5,false,false),"W04 scale");
+        Check(HideForHost(false,true,false,true) && !HideForHost(false,true,false,false) &&
+            HideForHost(false,true,true,false) && HideForHost(true,false,false,false),"W06 hidden and closed");
+        Check(UsageName("  Rate Limits ") && UsageName("用量") && UsageName("使用量") && UsageName("사용량") &&
+            !UsageName("Usage settings") && !UsageName("额度明细"),"W08 exact button name");
+        int back=1;
+        foreach(int nextDelay in new[]{2,4,8,15,15}) { back=NextDelay(back,false); Check(back==nextDelay,"W09 retry"); }
+        Check(NextDelay(back,true)==1,"W09 recovery");
+        Check(FreeOrigin(new Rect(-1920,0,1920,1040),64,new Point(1280,-5))==new Point(-64,0),"W03 clamping");
+        var old=(Left,Top,p.X,p.Y,p.FollowX,p.FollowY,p.Motion);
+        p.X=120; p.Y=230;
+        host=new Rect(-800,20,600,500);
+        var area=Travel(host.Value,Width);
+        Left=area.Left+area.Width*.5;
+        Top=area.Bottom;
+        Remember();
+        Check(p.X==120 && p.Y==230 && Math.Abs(p.FollowX-.5)<.01 && p.FollowY==1,"W05 anchor isolation");
+        host=null;
+        p.Motion=false;
+        foreach(int size in new[]{26,32,56,64,76})
+        foreach(int side in new[]{0,1,2,3})
+        {
+            p.Size=size;
+            edge=side;
+            Slide(true);
+            Check(size-Math.Abs(slide.X)-Math.Abs(slide.Y)==(size<=32 ? 8:14) &&
+                slide.X*(side==0 ? -1:1)>=0 && slide.Y*(side==2 ? -1:1)>=0,"W01 tucked handle");
+            menuOpen=true;
+            ScheduleTuck();
+            Check(!tucked && !tuckTimer.IsEnabled && slide.X==0 && slide.Y==0,"W02 menu reveal");
+            menuOpen=false;
+        }
+        Check(tuckTimer.Interval.TotalMilliseconds==850,"W02 delay");
+        p.Size=64;
+        edge=-1;
+        (Left,Top,p.X,p.Y,p.FollowX,p.FollowY,p.Motion)=old;
+        p.Overlay=true;
+        overlayActive=true;
+        Draw();
+        Check(Width==26 && !p.Locked && !p.Follow,"W07 overlay size");
+        overlayActive=p.Overlay=false;
+        Draw();
+        Check(Width==64 && !p.Locked && !p.Follow,"W07 restore");
+    }
+
     void CheckRings()
     {
         var original = data;

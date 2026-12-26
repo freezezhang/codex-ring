@@ -18,6 +18,9 @@ sealed partial class RingWindow
     readonly DispatcherTimer tracking = new();
     [StructLayout(LayoutKind.Sequential)]
     struct Bounds { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,uint command);
+    [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] static extern IntPtr GetWindowStyle(IntPtr hwnd,int index);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Bounds rect);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
@@ -31,7 +34,14 @@ sealed partial class RingWindow
     bool overlayActive, searching;
     Rect? host;
     IntPtr currentHost;
-    InvokePattern? usage;
+    AutomationElement? usage;
+    bool overlayError, probeDenied;
+    long fullScans;
+    string OverlayStatus => currentHost==IntPtr.Zero ? "hostAbsent" : overlayError ? "pressFailed" :
+        probeDenied ? "accessMissing" : overlayActive ? "login.enabled" : "controlMissing";
+    Forms.Screen? fullScreen;
+    Point? fullscreenPoint;
+    readonly System.Collections.Generic.HashSet<IntPtr> knownHosts = new();
     Point? usageOffset;
     Point frameOrigin;
     Size hostSize;
@@ -106,9 +116,61 @@ sealed partial class RingWindow
             p.FollowX = Math.Clamp((Left-travel.Left)/Math.Max(1,travel.Width),0,1);
             p.FollowY = Math.Clamp((Top-travel.Top)/Math.Max(1,travel.Height),0,1);
         }
-        else { p.X = Left; p.Y = Top; }
+        else if (fullScreen != null) { fullscreenPoint = new(Left,Top); return; }
+        else
+        {
+            p.X = Left; p.Y = Top;
+            var a = WorkArea(this);
+            p.DisplayId = Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName;
+            p.FreeU = Math.Clamp((Left+Width/2-a.Left)/a.Width,0,1);
+            p.FreeV = Math.Clamp((Top+Height/2-a.Top)/a.Height,0,1);
+        }
         if (!smoke) p.Save();
     }
+
+    static bool CoversScreen(Bounds b,System.Drawing.Rectangle screen) =>
+        b.Right>b.Left && b.Bottom>b.Top && Math.Abs(b.Left-screen.Left)<=1 && Math.Abs(b.Right-screen.Right)<=1 &&
+        Math.Abs(b.Top-screen.Top)<=1 && Math.Abs(b.Bottom-screen.Bottom)<=1;
+
+    void ObserveFullScreen()
+    {
+        var foreground=GetForegroundWindow();
+        if (foreground==IntPtr.Zero) return;
+        GetWindowThreadProcessId(foreground,out int pid);
+        if (pid==Environment.ProcessId) return;
+        var screen=Forms.Screen.FromHandle(foreground);
+        // Borderless windows span the display. Ignore ordinary maximized windows with captions.
+        bool covers=GetWindowRect(foreground,out var bounds) && CoversScreen(bounds,screen.Bounds) &&
+            !(IsZoomed(foreground) && ((long)GetWindowStyle(foreground,-16)&0x00C00000)!=0) &&
+            ((long)GetWindowStyle(foreground,-20)&0x80)==0;
+        var next = covers ? screen : null;
+        if (fullScreen?.DeviceName != next?.DeviceName) fullscreenPoint = null;
+        fullScreen = next;
+    }
+
+    static Point FreeOrigin(Rect a,double size,Point preferred) =>
+        new(Math.Clamp(preferred.X,a.Left,Math.Max(a.Left,a.Right-size)),
+            Math.Clamp(preferred.Y,a.Top,Math.Max(a.Top,a.Bottom-size)));
+
+    (Rect,Point) FreePlacement()
+    {
+        ObserveFullScreen();
+        var saved = Forms.Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==p.DisplayId);
+        var screen = fullScreen ?? saved ?? (p.DisplayId.Length>0 ? Forms.Screen.PrimaryScreen : null)
+            ?? Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
+        var bounds = fullScreen!=null ? screen.Bounds : screen.WorkingArea;
+        var dpi=VisualTreeHelper.GetDpi(this);
+        var a=new Rect(bounds.X/dpi.DpiScaleX,bounds.Y/dpi.DpiScaleY,bounds.Width/dpi.DpiScaleX,bounds.Height/dpi.DpiScaleY);
+        Point origin = p.FreeU is {} u && p.FreeV is {} v ?
+            new(a.X+a.Width*u-Width/2,a.Y+a.Height*v-Height/2) : new(p.X ?? a.Right-108,p.Y ?? a.Top+100);
+        return (a,FreeOrigin(a,Width,fullScreen!=null ? fullscreenPoint ?? origin : origin));
+    }
+
+    static bool IsContent(Bounds b,double scale,bool owned,bool tool) => !owned && !tool &&
+        b.Right-b.Left>=320*scale && b.Bottom-b.Top>=300*scale;
+
+    static bool HideForHost(bool overlay,bool follow,bool hideMissing,bool hidden) =>
+        overlay || follow && (hidden || hideMissing);
 
     IntPtr FindHost()
     {
@@ -122,21 +184,31 @@ sealed partial class RingWindow
         IntPtr found = IntPtr.Zero;
         hiddenHost = false;
         var foreground = GetForegroundWindow();
+        var retained = new System.Collections.Generic.HashSet<IntPtr>();
         EnumWindows((hwnd, _) => {
-            if (!IsWindowVisible(hwnd)) return true;
             GetWindowThreadProcessId(hwnd,out int pid);
             if (!codexIds.Contains(pid) || !GetWindowRect(hwnd,out var b)) return true;
-            if (IsIconic(hwnd)) { hiddenHost = true; return true; }
             var scale = Math.Max(1,GetDpiForWindow(hwnd)/96.0);
-            if (b.Right-b.Left < 320*scale || b.Bottom-b.Top < 300*scale) return true;
-            if (DwmGetWindowAttribute(hwnd,14,out int cloaked,4) == 0 && cloaked != 0)
+            bool known = knownHosts.Contains(hwnd);
+            bool tool = ((long)GetWindowStyle(hwnd,-20)&0x80)!=0;
+            if (GetWindow(hwnd,4)!=IntPtr.Zero || tool) return true;
+            if (!IsWindowVisible(hwnd) || IsIconic(hwnd))
+            {
+                if (known || IsIconic(hwnd) && knownHosts.Count==0) { hiddenHost=true; retained.Add(hwnd); }
+                return true;
+            }
+            if (!IsContent(b,scale,false,false)) return true;
+            retained.Add(hwnd);
+            if (DwmGetWindowAttribute(hwnd,14,out int cloaked,4)==0 && cloaked!=0)
             {
                 hiddenHost = true;
                 return true;
             }
             if (found == IntPtr.Zero || hwnd == foreground) found = hwnd;
-            return hwnd != foreground;
+            return true;
         },IntPtr.Zero);
+        knownHosts.Clear();
+        knownHosts.UnionWith(retained);
         return found;
     }
 
@@ -144,9 +216,10 @@ sealed partial class RingWindow
     {
         if (moving || smoke) return;
         var h = p.Ring && (p.Follow || p.Overlay) ? FindHost() : IntPtr.Zero;
-        if (currentHost != h || !p.Overlay && (usage != null || searching))
+        if (currentHost != h || !p.Overlay && (usage != null || usageOffset != null))
         {
             hostGeneration++;
+            overlayError = probeDenied = false;
             usageOffset = null; usage = null; probe = 0; backoff = 1;
         }
         currentHost = h;
@@ -173,6 +246,7 @@ sealed partial class RingWindow
             {
                 hiddenHost = true;
                 host = null;
+                usage = null; usageOffset = null;
             }
             else
             {
@@ -181,7 +255,7 @@ sealed partial class RingWindow
             }
         }
         if (overlayActive != (usageOffset != null)) { overlayActive = usageOffset != null; Draw(); }
-        if (!p.Ring || host == null && (p.Overlay || p.Follow && (p.HideMissing || hiddenHost))) {
+        if (!p.Ring || host == null && HideForHost(p.Overlay,p.Follow,p.HideMissing,hiddenHost)) {
             if (compact) panel?.Close();
             Hide();
             tuckTimer.Stop();
@@ -203,9 +277,8 @@ sealed partial class RingWindow
                 Left = p.X ?? SystemParameters.WorkArea.Right-108;
                 Top = p.Y ?? SystemParameters.WorkArea.Top+100;
             }
-            var a = WorkArea(this);
-            double x = Math.Clamp(p.X ?? a.Right-108,a.Left,a.Right-Width);
-            double y = Math.Clamp(p.Y ?? a.Top+100,a.Top,a.Bottom-Height);
+            var (a,origin) = FreePlacement();
+            double x = origin.X, y = origin.Y;
             int side = p.AutoHide ? NearestEdge(a,new Rect(x,y,Width,Height)) : -1;
             if (edge != side) { tuckTimer.Stop(); Slide(false); edge = side; }
             double gap = tucked ? 0 : 4;
@@ -216,41 +289,94 @@ sealed partial class RingWindow
         ScheduleTuck();
     }
 
+    static bool UsageName(string name) => name.Trim().ToLowerInvariant() is
+        "usage" or "rate limits" or "用量" or "额度" or "額度" or "使用量" or "사용량" or "사용 한도";
+
+    static bool OwnedBy(AutomationElement element,IntPtr hwnd)
+    {
+        for (AutomationElement? at=element; at!=null; at=TreeWalker.RawViewWalker.GetParent(at))
+        {
+            int handle=at.Current.NativeWindowHandle;
+            if (handle==hwnd.ToInt64()) return true;
+            if (handle!=0 && at.Current.ControlType==ControlType.Window) return false;
+        }
+        return false;
+    }
+
+    static (InvokePattern Invoke,Point Offset)? Validate(AutomationElement element,IntPtr window,Bounds b,DpiScale dpi)
+    {
+        var info = element.Current;
+        if (info.ControlType!=ControlType.Button || !UsageName(info.Name) || !info.IsEnabled || info.IsOffscreen)
+            return null;
+        var rect = info.BoundingRectangle;
+        if (!EligibleControl(rect,b,dpi) || !OwnedBy(element,window) ||
+            !element.TryGetCurrentPattern(InvokePattern.Pattern,out var pattern)) return null;
+        return ((InvokePattern)pattern,new Point((rect.Left+rect.Width/2-b.Left)/dpi.DpiScaleX-13,
+            (rect.Top+rect.Height/2-b.Top)/dpi.DpiScaleY-13));
+    }
+
+    (AutomationElement?,Point?) LocateUsage(IntPtr hwnd,Bounds bounds,DpiScale dpi,AutomationElement? cached)
+    {
+        if (cached!=null)
+        {
+            try { if (Validate(cached,hwnd,bounds,dpi) is {} match) return (cached,match.Offset); }
+            catch (ElementNotAvailableException) { }
+        }
+        var root = AutomationElement.FromHandle(hwnd);
+        foreach (double y in new double[]{80,104,56})
+        {
+            var point=new Point(bounds.Left+28*dpi.DpiScaleX,bounds.Bottom-y*dpi.DpiScaleY);
+            var item=AutomationElement.FromPoint(point);
+            for (int depth=0;item!=null && depth<4;depth++)
+            {
+                if (Validate(item,hwnd,bounds,dpi) is {} match) return (item,match.Offset);
+                item=TreeWalker.ControlViewWalker.GetParent(item);
+            }
+        }
+        System.Threading.Interlocked.Increment(ref fullScans);
+        var buttons = root.FindAll(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button));
+        foreach (AutomationElement button in buttons)
+        {
+            try { if (Validate(button,hwnd,bounds,dpi) is {} match) return (button,match.Offset); }
+            catch (ElementNotAvailableException) { }
+        }
+        return (null,null);
+    }
+
+    static int NextDelay(int delay,bool found) => found ? 1 : Math.Min(delay*2,15);
+
     async Task Probe(IntPtr hwnd, Bounds bounds, DpiScale dpi)
     {
         searching = true;
-        var generationAtStart = hostGeneration;
+        var generation = hostGeneration;
+        var cached = usage;
+        bool Current() => !stop.IsCancellationRequested && p.Overlay && currentHost==hwnd && generation==hostGeneration;
         try
         {
-            var result = await Task.Run(() => {
-                var root = AutomationElement.FromHandle(hwnd);
-                var buttons = root.FindAll(TreeScope.Descendants,
-                    new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button));
-                foreach (AutomationElement element in buttons)
-                {
-                    var rect = element.Current.BoundingRectangle;
-                    if (!EligibleControl(rect,bounds,dpi) || element.Current.IsOffscreen || !element.Current.IsEnabled) continue;
-                    var name = element.Current.Name.Trim().ToLowerInvariant();
-                    if (!(name.StartsWith("usage") || name.StartsWith("rate limits") ||
-                        name.StartsWith("用量") || name.StartsWith("额度") || name.StartsWith("使用量") ||
-                        name.StartsWith("사용량") || name.StartsWith("額度"))) continue;
-                    if (element.TryGetCurrentPattern(InvokePattern.Pattern,out var invoker))
-                        return ((InvokePattern?)invoker,(Point?)new Point(
-                            (rect.Left+rect.Width/2-bounds.Left)/dpi.DpiScaleX-13,
-                            (rect.Top+rect.Height/2-bounds.Top)/dpi.DpiScaleY-13));
-                }
-                return (null,null);
-            });
-            if (p.Overlay && currentHost == hwnd && generationAtStart == hostGeneration)
+            var result = await Task.Run(() => LocateUsage(hwnd,bounds,dpi,cached));
+            if (Current())
+            {
                 (usage,usageOffset) = result;
+                probeDenied=false;
+                if (usage!=null) overlayError=false;
+            }
         }
-        catch (Exception) { usage = null; usageOffset = null; }
+        catch (Exception ex)
+        {
+            if (Current())
+            {
+                usage = null;
+                usageOffset = null;
+                probeDenied = ex is UnauthorizedAccessException || ex.HResult==unchecked((int)0x80070005);
+            }
+        }
         finally
         {
-            if (generationAtStart == hostGeneration)
+            if (Current())
             {
-                probe = Environment.TickCount64 + (usage == null ? backoff*1000 : 500);
-                backoff = usage == null ? Math.Min(backoff*2,15) : 1;
+                probe = Environment.TickCount64 + (usage == null ? backoff*1000 : 750);
+                backoff = NextDelay(backoff,usage!=null);
             }
             searching = false;
         }
@@ -263,14 +389,37 @@ sealed partial class RingWindow
             rect.Left < bounds.Left || rect.Top < bounds.Top || rect.Right > bounds.Right || rect.Bottom > bounds.Bottom)
             return false;
         return rect.Left <= bounds.Left+320*dpi.DpiScaleX && rect.Bottom >= bounds.Bottom-300*dpi.DpiScaleY
-            || rect.Left <= bounds.Left+540*dpi.DpiScaleX && rect.Bottom >= bounds.Bottom-90*dpi.DpiScaleY;
+            || rect.Left <= bounds.Left+500*dpi.DpiScaleX && rect.Bottom >= bounds.Bottom-64*dpi.DpiScaleY;
     }
 
     async void InvokeUsage()
     {
         var target = usage;
-        if (target == null) return;
-        try { await Task.Run(target.Invoke); }
-        catch (Exception) { usageOffset = null; probe = default; }
+        var h = currentHost;
+        if (target==null || usageOffset is not {} offset || h==IntPtr.Zero) return;
+        var generation=hostGeneration;
+        var dpi=VisualTreeHelper.GetDpi(this);
+        var screenCenter = PointToScreen(new Point(Width/2,Height/2));
+        try
+        {
+            await Task.Run(() => {
+                if (!GetWindowRect(h,out var b) || IsIconic(h) || !IsWindowVisible(h) ||
+                    DwmGetWindowAttribute(h,14,out int cloaked,4)==0 && cloaked!=0 ||
+                    Validate(target,h,b,dpi) is not {} match || (match.Offset-offset).Length>1 ||
+                    Math.Abs(screenCenter.X-b.Left-(match.Offset.X+13)*dpi.DpiScaleX)>2 ||
+                    Math.Abs(screenCenter.Y-b.Top-(match.Offset.Y+13)*dpi.DpiScaleY)>2)
+                    throw new InvalidOperationException();
+                if (!stop.IsCancellationRequested && generation==hostGeneration && p.Overlay) match.Invoke.Invoke();
+            });
+        }
+        catch (Exception)
+        {
+            if (generation!=hostGeneration) return;
+            overlayError=true;
+            usage=null;
+            usageOffset=null;
+            probe=Environment.TickCount64+1000;
+            Position();
+        }
     }
 }

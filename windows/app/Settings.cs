@@ -134,7 +134,11 @@ sealed partial class RingWindow
         if (statusText != null) statusText.Text = State;
         if (costText != null) costText.Text = L(costStatus);
         if (updateText != null) updateText.Text = updateStatus;
-        if (overlayText != null) overlayText.Text = L(overlayActive ? "login.enabled" : "settings.ring.overlay.unavailable");
+        if (overlayText != null)
+        {
+            overlayText.Text = L(OverlayStatus);
+            overlayText.ToolTip = L(overlayError ? "overlay.pressFailed" : "overlay.controlMissing");
+        }
     }
 
     ScrollViewer? scroll;
@@ -198,7 +202,7 @@ sealed partial class RingWindow
                 overview.Margin = new(0,16,0,0);
                 body.Children.Add(overview);
                 Section("settings.startup.section");
-                string startup = StartupState();
+                string startup = smoke ? "login.disabled" : StartupState();
                 p.Login = startup is "loginRegistered" or "loginBlocked";
                 Switch("settings.startup.launchAtLogin",p.Login,Login);
                 SystemRows(startup,"startupApps","startupapps");
@@ -218,7 +222,7 @@ sealed partial class RingWindow
                 Pick("settings.metric.picker",[L("settings.metric.remaining"),L("settings.metric.used")],p.Used ? 1 : 0,i => p.Used = i == 1);
                 Pick("settings.theme.picker",[L("theme.system"),L("theme.light"),L("theme.dark")],p.Theme,i => p.Theme = i);
                 Row("position",Button(L("position"),() => Change(() => {
-                    p.X = p.Y = null; p.FollowX = 1; p.FollowY = 0;
+                    p.X = p.Y = p.FreeU = p.FreeV = null; p.DisplayId = ""; fullscreenPoint = null; p.FollowX = 1; p.FollowY = 0;
                 })));
                 break;
             case 2:

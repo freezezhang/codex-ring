@@ -177,7 +177,7 @@ sealed partial class RingWindow : Window
         Draw();
         Position();
         tracking.Interval = TimeSpan.FromMilliseconds(p.Follow || p.Overlay ? 180 : 350);
-        tracking.IsEnabled = !smoke && (p.Follow || p.AutoHide || p.Overlay);
+        tracking.IsEnabled = !smoke && p.Ring;
         UpdatePanel();
     }
 
