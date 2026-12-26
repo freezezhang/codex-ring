@@ -23,28 +23,20 @@ sealed partial class RingWindow
     {
         if (checking || smoke) return;
         checking = true;
-        updateDue = Now.AddHours(1);
+        if (!manual) updateDue = Now.AddHours(1);
         updateStatus = L("common.refreshing");
         UpdateStatus();
         try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get,
-                "https://api.github.com/repos/freezezhang/codex-ring/releases/latest");
-            request.Headers.UserAgent.ParseAdd("CodexRing/" + Version);
-            using var response = await http.SendAsync(request,stop.Token);
-            response.EnsureSuccessStatusCode();
-            var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(stop.Token))!;
-            var tag = json["tag_name"]!.ToString().TrimStart('v');
+            var release = await Updates.Latest(http,new System.Version(Version),stop.Token);
             updateStatus = L("current");
-            if (System.Version.TryParse(tag,out var latest) && latest > new System.Version(Version)
-                && json["assets"]!.AsArray().Any(a => a?["name"]?.ToString().Contains("windows",StringComparison.OrdinalIgnoreCase) == true))
+            if (release is {} available)
             {
-                updateStatus = L("about.version",tag);
-                string file = $"CodexRing-{latest}-Windows-x64.exe";
-                var names = json["assets"]!.AsArray().Select(a => a?["name"]?.ToString()).ToArray();
+                var latest = available.Version;
+                updateStatus = L("about.version",latest);
                 if (manual) Browse("/releases/latest");
                 else if (p.Updates && p.Install && Updates.PublicKey != null && staged != latest &&
-                    names.Contains(file) && names.Contains(file + ".sig"))
+                    available.Signed)
                 {
                     await Updates.Stage(latest,stop.Token);
                     staged = latest;

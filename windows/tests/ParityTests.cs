@@ -8,6 +8,13 @@ using CodexRing;
 
 static class ParityTests
 {
+    sealed class Unavailable : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,
+            System.Threading.CancellationToken token) => Task.FromResult(new System.Net.Http.HttpResponseMessage(
+                System.Net.HttpStatusCode.ServiceUnavailable));
+    }
+
     public static async Task Run(Action<string,bool> expect)
     {
         Environment.SetEnvironmentVariable("CODExRING_TEST_SENTINEL", "only-for-child-test");
@@ -61,6 +68,21 @@ static class ParityTests
         hundred[99] = final;
         expect("B03 page 100",await Pages(hundred) == 1250m);
 
+        var installed=new Version(1,2,3);
+        var asset="CodexRing-1.2.4-Windows-x64.exe";
+        Updates.Release? Candidate(string name,string tag="v1.2.4",bool preview=false)
+        {
+            var item = new JsonObject { ["tag_name"]=tag, ["prerelease"]=preview,
+                ["assets"]=new JsonArray(new JsonObject { ["name"]=name },new JsonObject { ["name"]=name+".sig" }) };
+            return Updates.Candidate(item,installed);
+        }
+        expect("R01 target package",Candidate(asset) is {Signed:true} && Candidate(asset,preview:true)==null &&
+            Candidate(asset.Replace("x64","arm64"))==null && Candidate("CodexRing.dmg")==null &&
+            Candidate("CodexRing-1.2.3-Windows-x64.exe","v1.2.3")==null &&
+            Candidate("CodexRing-1.1.1-Windows-x64.exe","v1.1.1")==null);
+        using var failed = new System.Net.Http.HttpClient(new Unavailable());
+        try { await Updates.Latest(failed,installed,default); expect("R01 server failure",false); }
+        catch (System.Net.Http.HttpRequestException) { }
         var engine = new Reminders();
         bool Recovery(int from, int to, int gap, int delta)
         {

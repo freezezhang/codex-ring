@@ -76,6 +76,38 @@ sealed partial class RingWindow : Window
     [STAThread]
     static int Main(string[] args)
     {
+        if (args is ["--check-package",var expected])
+        {
+            if (expected != Version) return 2;
+            var check = new Application();
+            var instance = new RingWindow(true);
+            instance.Apply();
+            instance.Quit();
+            return 0;
+        }
+#if UPDATE_FIXTURE
+        if (args is ["--exercise-upgrade" or "--exercise-rollback",var version])
+        {
+            var target=new System.Version(version);
+            var filename=Updates.Asset(target);
+            var root=Path.GetDirectoryName(Environment.ProcessPath!)!;
+            using var candidate=File.OpenRead(Path.Combine(root,filename));
+            try
+            {
+                Updates.Install(Environment.ProcessPath!,target,File.ReadAllBytes(Path.Combine(root,filename+".sig")),
+                    candidate,CancellationToken.None,args[0]=="--exercise-rollback").GetAwaiter().GetResult();
+                return 0;
+            }
+            catch (System.Security.Cryptography.CryptographicException) { return 12; }
+            catch (InvalidDataException) { return 13; }
+            catch (Exception error) { File.WriteAllText(Path.Combine(root,"upgrade-error.log"),error.ToString()); return 14; }
+        }
+        if (args is ["--verify-upgrade",var targetVersion])
+        {
+            var prefs=Preferences.Decode(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,"preferences.json")));
+            return Version==targetVersion && prefs.Size==56 && prefs.Language=="zh-Hant" && prefs.X==-500 ? 0:15;
+        }
+#endif
         bool test = args.Contains("--smoke");
         using var mutex = new Mutex(true, test ? null : @"Local\CodexRing.Windows", out var first);
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, test ? null : @"Local\CodexRing.Open");
