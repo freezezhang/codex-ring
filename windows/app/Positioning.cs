@@ -233,13 +233,47 @@ sealed partial class RingWindow
     static bool HideForHost(bool overlay,bool follow,bool hideMissing,bool hidden) =>
         overlay || follow && (hidden || hideMissing);
 
+    // Recent OpenAI.Codex packages use ChatGPT.exe for the desktop host.
+    // Restrict that name to the registered Codex installation, including after updates.
+    internal static bool PackagedHost(string? path, string[] roots) =>
+        path!=null && roots.Any(root=>System.IO.Path.IsPathFullyQualified(root) &&
+            string.Equals(path,System.IO.Path.Combine(root,"app","ChatGPT.exe"),StringComparison.OrdinalIgnoreCase));
+
+    static int[] DesktopProcessIds()
+    {
+        var ids=new System.Collections.Generic.List<int>();
+        foreach (var process in Process.GetProcessesByName("Codex"))
+        {
+            using (process) ids.Add(process.Id);
+        }
+        try
+        {
+            var roots=AppServer.DesktopRoots().ToArray();
+            if (roots.Length==0) return ids.ToArray();
+            foreach (var process in Process.GetProcessesByName("ChatGPT"))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (PackagedHost(process.MainModule?.FileName,roots)) ids.Add(process.Id);
+                    }
+                    catch (System.ComponentModel.Win32Exception) { }
+                    catch (InvalidOperationException) { } // Process exited during discovery.
+                }
+            }
+        }
+        catch (UnauthorizedAccessException) { }
+        catch (System.Security.SecurityException) { }
+        catch (System.IO.IOException) { }
+        return ids.ToArray();
+    }
+
     IntPtr FindHost()
     {
         if (Now >= discovery)
         {
-            var processes = Process.GetProcessesByName("Codex");
-            codexIds = processes.Select(x => x.Id).ToArray();
-            foreach (var process in processes) process.Dispose();
+            codexIds = DesktopProcessIds();
             discovery = Now.AddSeconds(2);
         }
         IntPtr found = IntPtr.Zero;
@@ -276,7 +310,11 @@ sealed partial class RingWindow
     void Position()
     {
         if (moving || smoke) return;
-        var h = p.Ring && (p.Follow || p.Overlay) ? FindHost() : IntPtr.Zero;
+        PositionOnHost(p.Ring && (p.Follow || p.Overlay) ? FindHost() : IntPtr.Zero);
+    }
+
+    void PositionOnHost(IntPtr h)
+    {
         if (currentHost != h || wasOverlay != p.Overlay)
         {
             previousOrigin = null;
@@ -397,7 +435,8 @@ sealed partial class RingWindow
             catch (ElementNotAvailableException) { }
         }
         var root = AutomationElement.FromHandle(hwnd);
-        foreach (double y in new double[]{80,104,56})
+        // The native fixture must only inspect controls under its own HWND.
+        foreach (double y in smoke ? Array.Empty<double>() : new double[]{80,104,56})
         {
             var point=new Point(bounds.Left+28*dpi.DpiScaleX,bounds.Bottom-y*dpi.DpiScaleY);
             var item=AutomationElement.FromPoint(point);

@@ -15,7 +15,7 @@ public static class AppServer
     static string Locate() => Locate(Environment.GetEnvironmentVariable("CODEXRING_CODEX_EXE"),
         DesktopRoots(),Environment.GetEnvironmentVariable("PATH") ?? "",File.Exists);
 
-    static IEnumerable<string> DesktopRoots()
+    internal static IEnumerable<string> DesktopRoots()
     {
         // App package registrations are per user and contain the versioned installation path.
         using var packages = Registry.CurrentUser.OpenSubKey(

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Automation;
 using System.Windows.Media;
 
@@ -87,19 +88,90 @@ sealed partial class RingWindow
             usageButton.UpdateLayout();
             await Task.Delay(100);
             Check(await Task.Run(()=>Validate(button!,h,b,dpi)!=null),"W08 localized control");
+            p.Ring=p.Follow=true;
+            p.HideMissing=p.Overlay=false;
+            p.FollowX=1;
+            p.FollowY=0;
+            Draw();
+            PositionOnHost(FindHost());
+            UpdateLayout();
+            var ringHandle=new WindowInteropHelper(this).Handle;
+            Check(GetWindowRect(ringHandle,out var before) && IsVisible && currentHost==h,"W04 visible ring");
+            first.Left-=28;
+            first.Top+=14;
+            first.UpdateLayout();
+            PositionOnHost(FindHost());
+            UpdateLayout();
+            Check(GetWindowRect(h,out var moved),"W05 host moved");
+            Check(GetWindowRect(ringHandle,out var after),"W05 ring moved");
+            int dx=moved.Left-b.Left, dy=moved.Top-b.Top;
+            Check(dx!=0 && dy!=0 && Math.Abs(after.Left-before.Left-dx)<=1 &&
+                Math.Abs(after.Top-before.Top-dy)<=1,"W05 physical follow");
+            nativeProbeSummary+=$"\nHost delta ({dx},{dy}) px, ring delta ({after.Left-before.Left},{after.Top-before.Top}) px";
+
+            async Task RefreshOverlay()
+            {
+                probe=0;
+                PositionOnHost(h);
+                for (int i=0; searching && i<100; i++) await Task.Delay(25);
+                Check(!searching,"W08 probe timeout");
+                PositionOnHost(h);
+                UpdateLayout();
+            }
+            p.Overlay=true;
+            await RefreshOverlay();
+            Check(overlayActive && Width==26 && Height==26,"W08 overlay size");
+            var center=usageButton.PointToScreen(new Point(usageButton.ActualWidth/2,usageButton.ActualHeight/2));
+            Check(GetWindowRect(ringHandle,out var covered),"W08 overlay bounds");
+            var error=new Point((covered.Left+covered.Right)/2.0,(covered.Top+covered.Bottom)/2.0)-center;
+            Check(error.Length<=2,"W08 overlay center");
+            // Route mouse events inside the fixture without moving the user's pointer.
+            void MouseEvent(RoutedEvent kind,MouseButton which) =>
+                RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,which) { RoutedEvent=kind });
+            void LeftClick()
+            {
+                MouseEvent(MouseLeftButtonDownEvent,MouseButton.Left);
+                MouseEvent(MouseLeftButtonUpEvent,MouseButton.Left);
+            }
+            LeftClick();
+            for (int i=0; invoked==1 && i<100 && !overlayError; i++) await Task.Delay(25);
+            await Task.Delay(100);
+            Check(invoked==2 && !overlayError && panel==null,"W08 ring invokes once, no local panel");
+            nativeProbeSummary+=$"\nOverlay {covered.Right-covered.Left}x{covered.Bottom-covered.Top} px, center error {error.Length:0.##} px, ring press invoked once";
+            MouseEvent(MouseRightButtonUpEvent,MouseButton.Right);
+            Check(activeMenu?.IsOpen==true && invoked==2,"W08 right-click menu");
+            face.CloseMenu!.Invoke();
+            for (int i=0; menuOpen && i<20; i++) await Task.Delay(50);
+            Check(!menuOpen,"W08 close menu");
             usageButton.Visibility=Visibility.Collapsed;
             first.UpdateLayout();
+            b=moved;
             Check(await Task.Run(()=>Validate(button!,h,b,dpi)==null),"W08 collapsed sidebar");
+            await RefreshOverlay();
+            Check(!overlayActive && Width==p.Size && usage==null,"W08 release overlay");
             usageButton.Visibility=Visibility.Visible;
             usageButton.Width=44;
             first.UpdateLayout();
             Check(await Task.Run(()=>Validate(button!,h,b,dpi)!=null),"W08 restored control");
+            await RefreshOverlay();
+            Check(overlayActive && Width==26,"W08 reattach overlay");
             usageButton.Content="Usage settings";
             usageButton.IsEnabled=false;
             Check(await Task.Run(()=>Validate(button!,h,b,dpi)==null),"W08 stale control");
+            LeftClick();
+            for (int i=0; !overlayError && i<100; i++) await Task.Delay(25);
+            Check(overlayError && invoked==2 && usage==null,"W08 refuse stale click");
+            nativeProbeSummary+="\nRight-click menu, detach, reattach and stale click rejection passed";
+            p.Overlay=false;
             first.WindowState=WindowState.Minimized;
             await Task.Delay(150);
             Check(FindHost()==IntPtr.Zero && hiddenHost,"W06 minimized");
+            PositionOnHost(FindHost());
+            Check(!IsVisible,"W06 hide on minimize");
+            first.WindowState=WindowState.Normal;
+            await Task.Delay(150);
+            PositionOnHost(FindHost());
+            Check(IsVisible && currentHost==h && Width==p.Size,"W06 restore after minimize");
             first.Close();
             second.Close();
             Check(FindHost()==IntPtr.Zero && !hiddenHost,"W06 closed");
@@ -138,6 +210,11 @@ sealed partial class RingWindow
 
     void CheckPositioning()
     {
+        string[] roots=[@"C:\fixture\OpenAI.Codex_1",@"D:\fixture\OpenAI.Codex_2"];
+        Check(PackagedHost(@"D:\fixture\OpenAI.Codex_2\app\CHATGPT.exe",roots) &&
+            !PackagedHost(@"D:\fixture\OpenAI.ChatGPT_2\app\ChatGPT.exe",roots) &&
+            !PackagedHost(@"C:\fixture\OpenAI.Codex_1\app\resources\ChatGPT.exe",roots) &&
+            !PackagedHost(null,roots),"W04 registered Codex desktop host");
         var display = new System.Drawing.Rectangle(-1920,0,1920,1080);
         var b = new Bounds {Left=-1920,Right=0,Top=0,Bottom=1080};
         Check(CoversScreen(b,display),"W03 fullscreen");
