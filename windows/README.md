@@ -15,6 +15,13 @@
 
 「通用」和「提醒」可以直接打开 [Windows 启动应用和通知设置](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings)。系统接收提示来自 [Windows 通知状态接口](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state)，应用最终能否收到通知还需结合系统设置判断。
 
+## 实机复验
+
+- 在「关于」连点图标 5 次，勾选「预览双周期托盘图标」。预览会暂时开启调试，默认已用为本周 38%、5 小时 77%。关闭预览或调试窗口，会恢复原来的显示选择。如果预览前已在调试，仍会保持调试状态。
+- 调试窗的「聚焦圆环」可用来验证 Enter 打开卡片、Shift+F10 打开菜单、Esc 关闭。窗口诊断显示控件扫描、缓存命中、异常次数和最近一次探测耗时。
+- 侧栏布局或权限变化后，可在「圆环」的覆盖状态下点击「重新查找额度控件」。开启通知后，「提醒」页可发送测试通知。系统禁用动画时，彩带预览不可用。
+- [逐项验收与 Mac 对照步骤](../docs/windows-parity.md#复验清单)
+
 ## Build and test
 
 Run these commands at the repository root with the .NET 10 SDK on Windows. A repository-local SDK under `build/dotnet` also works.
