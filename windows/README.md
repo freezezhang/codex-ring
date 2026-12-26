@@ -9,9 +9,11 @@
 - **圆环**外圈为本周，内圈为 5 小时。仅有周额度时显示单环。已勾选但暂时失效的周期显示为「—」。拖动可移动，点击打开紧凑订阅卡片，右键打开菜单。绝对重置时间按北京时间显示。
 - **设置**分为通用、显示、圆环、订阅、API、提醒、关于。设置保存在当前用户的 `HKCU\Software\CodexRing`。语言资源与 macOS 共用。时间预测采用周期内平均使用速度，只作估算。额度和账号信息独立刷新，超过五分钟的额度不再显示。
 - **跟随与覆盖**默认关闭。覆盖模式使用 Windows UI Automation 在 Codex 侧栏底部查找带有可识别标签的用量按钮。找不到符合条件的按钮时回退到普通跟随。该功能处于实验阶段。
-- **提醒**默认关闭。通知取决于 Windows 通知设置。恢复彩带可独立开启。连续点击「关于」的程序图标五次打开调试页，模拟数据不会保存。
+- **提醒**默认关闭。通知取决于 Windows 通知设置。恢复彩带可独立开启。连续点击「关于」的程序图标五次打开独立调试窗口。模拟用量只在本次运行生效，关闭调试开关后立即查询真实额度。窗口诊断只包含位置、显示和跟随状态等信息。
 - **API**默认关闭。开启后填写可查询组织费用的 Admin API Key，按需填写项目 ID 和预算，点击保存。Key 使用当前 Windows 账户的 DPAPI 加密后保存在本机，可单独删除。在同一次运行中切页或关闭设置会保留输入草稿。保存或删除成功后清空密钥输入框，退出应用会丢弃未保存的编辑。费用统计查询 OpenAI Costs API，预算不代表账户余额。
 - **更新**默认关闭。手动检查会查询 GitHub 的最新 Release。普通预览版未内置签名公钥，只提供检查和手动下载。自动安装仅在构建时配置了更新公钥的版本中提供。
+
+「通用」和「提醒」可以直接打开 [Windows 启动应用和通知设置](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings)。系统接收提示来自 [Windows 通知状态接口](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state)，应用最终能否收到通知还需结合系统设置判断。
 
 ## Build and test
 
@@ -25,10 +27,20 @@ Run these commands at the repository root with the .NET 10 SDK on Windows. A rep
 
 The x64 publish includes .NET. Close the running app before rebuilding in place or pass `-OutputDirectory` to the build script. Use `./windows/test.ps1 -Live` to check a signed-in local Codex installation. This reports the presence of account metadata and the supported window lengths. The default tests use synthetic data.
 
+Use `./windows/test.ps1 -Smoke` on a Windows desktop to exercise the WPF controls. Add `-NativeChecks` to create temporary local test windows, minimize and close them, invoke a fixture button, and check animation cleanup when animations are enabled. This does not click the user's Codex app. The optional `-Live` check is separate.
+
 Run the app with `--smoke` to exercise both panels, all settings pages, and reopening settings with synthetic data. Set `CODEXRING_PREVIEW` to an existing output directory for PNGs. The UI smoke test needs a Windows desktop. To use the regular app, left-click either notification area icon for details, right-click for settings, or launch the app again.
+
+## Local packaging and upgrade checks
+
+- `./windows/package.ps1` creates an unsigned preview in a new directory under `build/packages`. The `dist` folder contains the versioned executable, both license files and `SHA256SUMS`.
+- `./windows/package.ps1 -Rehearsal` also generates a detached signature using a disposable test key. Never distribute rehearsal builds. The key exists only in the packaging process.
+- `./windows/test-upgrade.ps1` builds two isolated test applications, checks rejection of a bad signature and a mismatched version, simulates a failure after replacement, then checks restart and synthetic preferences after a successful upgrade. It requires PowerShell 7 and a Windows desktop. No release is uploaded.
+- For a signed distribution, pass an existing ECDSA signing object to `./windows/package.ps1 -Signer $signer`. Only its public key is passed to the build. Keep the private key outside the repository. Publish the matching executable, signature, checksums and license notices together.
+- For manual installation, check the versioned file against `SHA256SUMS`, quit CodexRing, and save it as `CodexRing.exe` in the application directory. This stable name is required for automatic updates. Keep the prior executable until the new one opens successfully.
 
 ## Signed updates
 
 Set the MSBuild property `WindowsUpdatePublicKey` to the absolute path of a public ECDSA PEM file when building a distribution that supports automatic installation. Use only a public key. Never put a private key in the project or the build. Without this property, installation is disabled.
 
-Use a GitHub release tagged `vX.Y.Z` with assets `CodexRing-X.Y.Z-Windows-x64.exe` and the matching `.exe.sig`. Sign the ASCII filename, LF, uppercase SHA-256 hexadecimal digest of the executable, LF, using ECDSA with SHA-256 and a binary IEEE P1363 signature. The app checks hourly when enabled, verifies the filename and content before replacement, and keeps the preceding executable with a `.previous` suffix. Relaunch to use the replacement. The preview CI does not sign or publish releases.
+Use a GitHub release tagged `vX.Y.Z` with assets `CodexRing-X.Y.Z-Windows-x64.exe` and the matching `.exe.sig`. Sign the ASCII filename, LF, uppercase SHA-256 hexadecimal digest of the executable, LF, using ECDSA with SHA-256 and a binary IEEE P1363 signature. The app checks hourly when enabled, verifies the filename and content before replacement, and keeps the preceding executable with a `.previous` suffix. Relaunch to use the replacement. CI runs isolated tests and creates an unsigned preview. It does not publish releases.
