@@ -69,50 +69,49 @@ sealed partial class RingWindow
         }
     }
 
+    readonly Reminders reminders = new();
+
     void Notify()
     {
-        if (debug || smoke || !p.Alerts && !p.Confetti) return;
-        var account = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data.Email+"|"+p.Pool)))[..16];
+        if (debug || smoke || Invalid) return;
+        var identity = data.Email + "|" + data.Resolve(p.Pool);
+        var account = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..16];
+        var now = Now;
         bool restored = false;
+        int originalCount = p.History.Count;
+        Reminders.Prune(p.History,now);
+        bool changed = originalCount != p.History.Count;
+        bool Record(string key)
+        {
+            if (!Reminders.Once(p.History,key,now)) return false;
+            changed = true;
+            return true;
+        }
         foreach (var q in Live)
         {
-            if (q.Reset == null) continue;
-            string id = account + "/" + q.Minutes;
-            string window = q.Reset.Value.ToUnixTimeSeconds().ToString();
+            string cycle = $"{account}/{q.Minutes}/" + (q.Reset?.ToUnixTimeSeconds().ToString() ?? "unknown");
             double left = 100-q.Used!.Value;
-            if (p.History.TryGetValue(id,out var old) && old != window && left > 0 &&
-                p.History.TryGetValue(id+"used",out var past) && int.TryParse(past,out var used) && used > q.Used)
+            if (reminders.Recovered(account,q,received) && Record("restore/"+cycle))
             {
                 restored = true;
                 if (p.Alerts && p.Restored) Balloon(L("alert.restored.title",Period(q)),L("alert.restored.body",left.ToString("0")));
             }
-            p.History[id] = window;
-            p.History[id+"used"] = Math.Round(q.Used.Value).ToString();
             if (!p.Alerts) continue;
-            if (p.Low && left <= 10)
+            if (p.Low && Reminders.Level(left) is int level && Record($"low/{cycle}/{level}"))
             {
-                int level = left <= 1 ? 1 : left <= 5 ? 5 : 10;
-                string key = id+"low"+level;
-                if (!p.History.TryGetValue(key,out var seen) || seen != window)
-                {
-                    Balloon(L("alert.low.title",Period(q)),L("alert.low.body",left.ToString("0"),level));
-                    foreach (int n in new[] { 1,5,10 }.Where(n => n >= level)) p.History[id+"low"+n] = window;
-                }
+                Balloon(L("alert.low.title",Period(q)),L("alert.low.body",left.ToString("0"),level));
+                foreach (int n in new[] { 1,5,10 }.Where(n => n > level)) Record($"low/{cycle}/{n}");
             }
-            else if (p.Prediction && Pace.Calculate(q,Now,p.Days)?.Exhaustion is {} due &&
-                due > Now && due <= Now.AddMinutes(p.Lead) &&
-                (!p.History.TryGetValue(id+"forecast",out var forecast) || forecast != window))
-            {
-                Balloon(L("alert.prediction.title",Period(q)),L("alert.prediction.body",Math.Ceiling((due-Now).TotalMinutes)));
-                p.History[id+"forecast"] = window;
-            }
+            if (p.Prediction && left > 0 && Pace.Calculate(q,now,p.Days)?.Exhaustion is {} due &&
+                due > now && due <= now.AddMinutes(p.Lead) && Record("prediction/"+cycle))
+                Balloon(L("alert.prediction.title",Period(q)),L("alert.prediction.body",Math.Ceiling((due-now).TotalMinutes)));
         }
         if (p.Alerts && p.Expiry)
-            foreach (var card in data.Cards.Where(t => t > Now && t <= Now.AddDays(p.CardLead)))
-                if (p.History.TryAdd("card"+account+card.ToUnixTimeSeconds(),"1"))
+            foreach (var card in data.Cards.Where(t => t > now && t <= now.AddDays(p.CardLead)))
+                if (Record($"card/{account}/{card.ToUnixTimeSeconds()}"))
                     Balloon(L("alert.card.title"),L("alert.card.body",Beijing(card)));
         if (restored && p.Confetti) Celebrate();
-        p.Save();
+        if (changed) p.Save();
     }
 
     void Celebrate()

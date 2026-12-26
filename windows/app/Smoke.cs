@@ -29,8 +29,9 @@ sealed partial class RingWindow
             p.Costs = true;
             costStatus = "api.status.connected";
             spent = 32.5m;
-            cycle = DateTime.Today.AddDays(-10);
-            end = cycle.AddMonths(1);
+            hasKey = true;
+            costFetched = Now;
+            billing = BillingPeriod.At(Now,p.Day,TimeZoneInfo.Local);
             Apply();
             CheckQuotaPresentation();
             Show();

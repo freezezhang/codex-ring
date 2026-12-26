@@ -83,6 +83,7 @@ using (var net = new Connectivity())
     Expect("F03 reconnect once", net.SetOffline(false) && !net.SetOffline(false) && !net.Token.IsCancellationRequested && old.IsCancellationRequested);
 }
 Expect("U05 precision", QuotaState.Percent(26.5) == 26.5.ToString("0.0")+"%" && QuotaState.Percent(26.5,true) == "27");
+await ParityTests.Run(Expect);
 if (failures.Count > 0) { Console.Error.WriteLine(string.Join("\n",failures)); Environment.ExitCode = 1; return; }
 using (var key = System.Security.Cryptography.ECDsa.Create())
 {
@@ -94,7 +95,7 @@ using (var key = System.Security.Cryptography.ECDsa.Create())
     digest[0] ^= 1;
     Check(!Updates.Verify(pub,"v1",digest,signature));
 }
-Console.WriteLine("Quota and signature checks passed");
+Console.WriteLine("Quota, billing, reminder, process and signature checks passed");
 if (args.Contains("--live"))
 {
     var snapshot = await AppServer.Fetch(default);

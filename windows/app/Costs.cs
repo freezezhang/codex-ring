@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -21,7 +22,11 @@ sealed partial class RingWindow
     string costStatus = "api.status.notConfigured";
     DateTimeOffset costsDue;
     decimal? spent;
-    DateTime cycle, end;
+    BillingPeriod billing;
+    DateTimeOffset costFetched;
+    bool hasKey;
+    bool CostCurrent => spent != null && billing.Current(costFetched,Now);
+    bool CostsNeeded => !CostCurrent || (Now-costFetched).TotalSeconds >= 300;
     int generation;
     CancellationTokenSource? costRequest;
     void CancelCosts()
@@ -38,8 +43,9 @@ sealed partial class RingWindow
     {
         Section("api.settings.connection");
         Switch("api.settings.show",p.Costs,v => {
-            p.Costs = v; generation++; spent = null; costsDue = default;
+            p.Costs = v; CancelCosts();
         });
+        if (!p.Costs) return;
         var password = new PasswordBox { Width = 245, Padding = new(7), MaxLength = 1024 };
         var project = new TextBox { Width = 245, Padding = new(7), Text = p.Project,
             ToolTip = L("api.settings.project.prompt") };
@@ -57,11 +63,17 @@ sealed partial class RingWindow
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new(0,16,0,0) };
         actions.Children.Add(Button(L("api.settings.deleteKey"),() => {
-            using var k = Registry.CurrentUser.CreateSubKey(Preferences.Key);
-            k.DeleteValue("CostsKey",false);
+            try
+            {
+                using var k = Registry.CurrentUser.CreateSubKey(Preferences.Key);
+                k.DeleteValue("CostsKey",false);
+            }
+            catch (Exception) { CostError("api.status.connectionFailed"); return; }
             password.Clear();
-            generation++;
-            spent = null;
+            CancelCosts();
+            p.Costs = hasKey = false;
+            p.Save();
+            BuildPage();
             costStatus = "api.status.notConfigured";
             UpdateStatus();
         }));
@@ -71,6 +83,7 @@ sealed partial class RingWindow
             decimal amount = 0;
             if (budget.Text.Trim() != "" && (!decimal.TryParse(budget.Text,NumberStyles.AllowDecimalPoint,
                 CultureInfo.CurrentCulture,out amount) || amount <= 0)) { CostError("api.status.invalidBudget"); return; }
+            if (password.Password.Length == 0 && !hasKey) { CostError("api.status.keyRequired"); return; }
             if (password.Password.Length > 0)
             {
                 if (password.Password.Any(char.IsWhiteSpace)) { CostError("api.status.keyWhitespace"); return; }
@@ -84,8 +97,8 @@ sealed partial class RingWindow
                 finally { CryptographicOperations.ZeroMemory(plain); }
                 password.Clear();
             }
-            generation++;
-            spent = null;
+            hasKey = true;
+            CancelCosts();
             p.Day = day.SelectedIndex+1;
             p.Project = id;
             p.Budget = amount == 0 ? null : amount;
@@ -105,14 +118,22 @@ sealed partial class RingWindow
     StackPanel CostCard()
     {
         var s = new StackPanel();
-        s.Children.Add(Text("OpenAI API",16,Ink,true));
+        s.Children.Add(Pair(Text("OpenAI API",16,Ink,true),Text(p.Project.Length == 0 ? "" : L("api.panel.project"),12,Soft)));
+        if (p.Project.Length != 0) s.ToolTip = p.Project;
+        if (spent != null && !CostCurrent)
+        {
+            s.Children.Add(Text(L("api.panel.stale"),14,Soft));
+            s.Children.Add(Text(L("panel.lastSuccessfulRefresh",Beijing(costFetched)),12,Soft));
+            s.Children.Add(Button(L("menu.refreshNow"),ManualRefresh));
+            return s;
+        }
         if (spent is not decimal cost) { s.Children.Add(Text(L(costStatus),14,Soft)); return s; }
-        var ratio = Budget is > 0 ? (double)cost/(double)Budget.Value*100 : 0;
+        var ratio = Budget is > 0 ? Math.Max(0,(double)cost)/(double)Budget.Value*100 : 0;
         s.Children.Add(Pair(Text(L("api.panel.spent",$"${cost:F2}"),14,Ink,true),
             Text(Budget == null ? "" : $"{Metric} {(p.Used ? ratio : Math.Max(0,100-ratio)):0}%"),10));
         if (Budget != null) s.Children.Add(Meter(Math.Clamp(p.Used ? ratio : 100-ratio,0,100),ratio));
         s.Children.Add(Pair(Text(Budget == null ? L("api.panel.noBudget") : L("api.panel.total","$"+Budget.Value.ToString("F2")),12,Soft),
-            Text($"{cycle:MM/dd} – {end:MM/dd}",12,Soft),5));
+            Text($"{billing.Start:yyyy.MM.dd} – {billing.End:yyyy.MM.dd}",12,Soft),5));
         return s;
     }
 
@@ -127,59 +148,48 @@ sealed partial class RingWindow
         try
         {
             using var k = Registry.CurrentUser.OpenSubKey(Preferences.Key);
-            if (k?.GetValue("CostsKey") is not byte[] cipher) { CostError("api.status.notConfigured"); return; }
+            if (k?.GetValue("CostsKey") is not byte[] cipher) { hasKey = false; CostError("api.status.notConfigured"); return; }
+            hasKey = true;
             var raw = ProtectedData.Unprotect(cipher,null,DataProtectionScope.CurrentUser);
             string secret;
             try { secret = Encoding.UTF8.GetString(raw); }
             finally { CryptographicOperations.ZeroMemory(raw); }
-            DateTime Start(DateTime m) => new(m.Year,m.Month,Math.Min(p.Day,DateTime.DaysInMonth(m.Year,m.Month)));
             var now = Now;
-            var start = Start(now.LocalDateTime);
-            if (start > now.LocalDateTime) start = Start(start.AddMonths(-1));
+            var period = BillingPeriod.At(now,p.Day,TimeZoneInfo.Local);
             string url = "https://api.openai.com/v1/organization/costs?bucket_width=1d&limit=31" +
-                $"&start_time={new DateTimeOffset(start).ToUnixTimeSeconds()}&end_time={now.ToUnixTimeSeconds()}";
+                $"&start_time={period.Start.ToUnixTimeSeconds()}&end_time={now.ToUnixTimeSeconds()}";
             if (p.Project != "") url += "&project_ids=" + Uri.EscapeDataString(p.Project);
-            decimal sum = 0;
-            string cursor = "";
             CostError("common.refreshing");
-            for (int i = 0; i < 32; i++)
+            async Task<JsonNode?> Load(string? cursor)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get,url+cursor);
+                string page = cursor == null ? "" : "&page=" + Uri.EscapeDataString(cursor);
+                using var request = new HttpRequestMessage(HttpMethod.Get,url+page);
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",secret);
                 using var reply = await http.SendAsync(request,requestScope.Token);
-                if (current != generation) return;
-                if (!reply.IsSuccessStatusCode)
-                {
-                    spent = null;
-                    CostError((int)reply.StatusCode switch {
-                        401 => "api.error.authorization", 403 => "api.error.permission",
-                        429 => "api.error.rateLimited", _ => "api.error.server"
-                    });
-                    return;
-                }
-                var json = JsonNode.Parse(await reply.Content.ReadAsStringAsync(requestScope.Token))!;
-                if (current != generation) return;
-                foreach (var bucket in json["data"]!.AsArray())
-                    foreach (var result in bucket!["results"]!.AsArray())
-                    {
-                        var amount = result!["amount"]!;
-                        if (amount["currency"]!.ToString().ToLowerInvariant() != "usd") throw new FormatException();
-                        sum += amount["value"]!.GetValue<decimal>();
-                    }
-                if (json["has_more"]?.GetValue<bool>() != true)
-                {
-                    spent = sum;
-                    cycle = start;
-                    end = Start(start.AddMonths(1));
-                    CostError("api.status.connected");
-                    return;
-                }
-                cursor = "&page=" + Uri.EscapeDataString(json["next_page"]!.ToString());
+                reply.EnsureSuccessStatusCode();
+                return JsonNode.Parse(await reply.Content.ReadAsStringAsync(requestScope.Token));
             }
-            spent = null;
-            CostError("api.error.incomplete");
+            var sum = await CostPages.Read(Load,requestScope.Token);
+            if (current != generation || requestScope.IsCancellationRequested) return;
+            spent = sum;
+            billing = period;
+            costFetched = now;
+            CostError("api.status.connected");
         }
-        catch (Exception) { if (current == generation) { spent = null; CostError("api.status.connectionFailed"); } }
+        catch (Exception error)
+        {
+            if (current == generation && !requestScope.IsCancellationRequested)
+            {
+                CostError(error switch {
+                    EndOfStreamException => "api.error.incomplete",
+                    InvalidDataException or System.Text.Json.JsonException or OverflowException => "api.error.invalidResponse",
+                    HttpRequestException e => (int?)e.StatusCode switch {
+                        401 => "api.error.authorization", 403 => "api.error.permission",
+                        429 => "api.error.rateLimited", >=500 => "api.error.server", _ => "api.status.connectionFailed" },
+                    _ => "api.status.connectionFailed"
+                });
+            }
+        }
         finally { if (costRequest == requestScope) { costRequest = null; UpdatePanel(); } }
     }
 }

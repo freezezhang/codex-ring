@@ -40,18 +40,30 @@ public static class AppServer
         throw new FileNotFoundException();
     }
 
+    internal static ProcessStartInfo StartInfo(string executable)
+    {
+        var info = new ProcessStartInfo(executable,"app-server") {
+            WorkingDirectory = Path.GetTempPath(),
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
+        };
+        info.Environment.Clear();
+        foreach (var name in new[] { "SystemRoot","WINDIR","SystemDrive","COMSPEC","TEMP","TMP",
+            "USERPROFILE","HOMEDRIVE","HOMEPATH","HOME","LOCALAPPDATA","APPDATA","PROGRAMDATA",
+            "ProgramFiles","ProgramFiles(x86)","USERDOMAIN","USERNAME","CODEX_HOME","LANG" })
+            if (Environment.GetEnvironmentVariable(name) is {} value) info.Environment[name] = value;
+        info.Environment["PATH"] = Environment.SystemDirectory + ";" + Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        return info;
+    }
+
     public static async Task<Snapshot> Fetch(CancellationToken stop)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
         deadline.CancelAfter(TimeSpan.FromSeconds(18));
         var token = deadline.Token;
-        using var process = new Process {
-            StartInfo = new(Locate(), "app-server") {
-                UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8
-            }
-        };
+        using var process = new Process { StartInfo = StartInfo(Locate()) };
+        token.ThrowIfCancellationRequested();
         process.Start();
         try
         {
@@ -63,12 +75,12 @@ public static class AppServer
                     var message = JsonNode.Parse(line);
                     if (message?["method"] != null)
                     {
-                        if (message["id"] != null) throw new InvalidDataException();
+                        if (message["id"] != null || message["method"]?.ToString() == "account/chatgptAuthTokens/refresh") throw new InvalidDataException();
                         continue;
                     }
                     if (message?["id"]?.ToString() != id.ToString()) continue;
                     if (message["error"] != null) throw new InvalidDataException();
-                    return message["result"];
+                    return message["result"] as JsonObject ?? throw new InvalidDataException();
                 }
                 throw new EndOfStreamException();
             }
@@ -88,6 +100,7 @@ public static class AppServer
             {
                 // Account metadata is optional. Preserve valid quota data.
             }
+            stop.ThrowIfCancellationRequested();
             return Snapshot.Parse(limits, account);
         }
         finally

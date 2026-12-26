@@ -202,6 +202,7 @@ sealed partial class RingWindow : Window
     {
         if (stop.IsCancellationRequested || !network.SetOffline(offline)) return;
         CancelQuota();
+        reminders.Reset();
         CancelCosts();
         if (offline)
         {
@@ -229,6 +230,7 @@ sealed partial class RingWindow : Window
     {
         if (debug == value) return;
         CancelQuota();
+        reminders.Reset();
         debug = value;
         debugReset = Now.AddHours(1);
         if (!value) _ = Refresh();

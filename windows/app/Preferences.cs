@@ -21,7 +21,7 @@ sealed class Preferences
     public double FollowX = .96, FollowY = .09;
     public string Language = "", Pool = "", Project = "";
     public bool Costs;
-    public int Day = 1;
+    public int Day = BillingPeriod.DefaultDay;
     public decimal? Budget;
     public Dictionary<string,string> History = new();
     static readonly JsonSerializerOptions Json = new() { IncludeFields = true };

@@ -257,12 +257,12 @@ sealed partial class RingWindow
                 Section("settings.alerts.section");
                 Switch("settings.alerts.toggle",p.Alerts,v => p.Alerts = v);
                 Switch("settings.alerts.low",p.Low,v => p.Low = v,p.Alerts);
-                Row("settings.alerts.low.threshold",Text("10%   /   5%   /   1%",14,Soft));
+                if (p.Alerts && p.Low) Row("settings.alerts.low.threshold",Text("10%   /   5%   /   1%",14,Soft));
                 Switch("settings.alerts.prediction",p.Prediction,v => p.Prediction = v,p.Alerts);
-                Options("settings.alerts.prediction.lead",[15,30,60,120],p.Lead,n => p.Lead = n,"unit.minutes");
+                if (p.Alerts && p.Prediction) Options("settings.alerts.prediction.lead",[15,30,60,120],p.Lead,n => p.Lead = n,"unit.minutes");
                 Switch("settings.alerts.restored",p.Restored,v => p.Restored = v,p.Alerts);
                 Switch("alert.card.title",p.Expiry,v => p.Expiry = v,p.Alerts);
-                Options("settings.alerts.prediction.lead",[1,3,7],p.CardLead,n => p.CardLead = n,"duration.days");
+                if (p.Alerts && p.Expiry) Options("settings.alerts.prediction.lead",Enumerable.Range(1,30).ToArray(),p.CardLead,n => p.CardLead = n,"duration.days");
                 Switch("settings.alerts.confetti",p.Confetti,v => p.Confetti = v);
                 Row("settings.alerts.confetti.preview",Button(L("settings.alerts.confetti.preview"),Celebrate));
                 break;
@@ -305,7 +305,7 @@ sealed partial class RingWindow
         string[] pools = ["",..data.Pools.Keys.Append(chosen).Where(k => k != "").Distinct().Order()];
         var labels = pools.Skip(1).Select(id => data.Labels.TryGetValue(id,out var text) ? text : id);
         Pick("settings.quota.pool",[L("settings.quota.pool.automatic"),..labels],Array.IndexOf(pools,chosen),
-            i => p.Pool = pools[i]);
+            i => { p.Pool = pools[i]; reminders.Reset(); });
     }
 
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

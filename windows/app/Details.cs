@@ -92,7 +92,7 @@ sealed partial class RingWindow
         panel.Top = work.Top;
         panel.Show();
         panel?.Activate();
-        if (!compact && !smoke && p.Costs) _ = FetchCosts();
+        if (!compact && !smoke && p.Costs && CostsNeeded) _ = FetchCosts();
     }
 
     Grid Meter(double percentage, double used, int divisions = 0, double? elapsed = null)
@@ -173,6 +173,6 @@ sealed partial class RingWindow
             }
         }
         Card(s);
-        if (!compact && p.Costs) Card(CostCard());
+        if (!compact && p.Costs && hasKey) Card(CostCard());
     }
 }
