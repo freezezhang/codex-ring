@@ -116,6 +116,25 @@ sealed partial class RingWindow
         finally { DestroyIcon(handle); }
     }
 
+    string HoverText() => (debug ? L("a11y.debugPrefix") : "") + (Invalid ? State :
+        string.Join("\n",Slots.Select(q => L("hover.periodStatus",Period(q),q.Used == null ? SlotStatus(q) :
+            Metric+" "+Percent(q)+"  ·  "+ResetText(q)))));
+
+    string RingDescription(Quota[] rows,Quota? center)
+    {
+        string Part(Quota q,string label) => L(label,Period(q),q.Used == null ? SlotStatus(q) :
+            Metric+" "+Percent(q)+" "+ResetText(q));
+        string text = (debug ? L("a11y.debugPrefix") : "") +
+            Part(rows[0],rows.Length==1 ? "a11y.ring.single" : "a11y.ring.outer");
+        if (rows.Length == 2)
+            text += Part(rows[1],"a11y.ring.inner") + L("a11y.ring.center",Period(center ?? rows[p.Center==1 ? 1:0]));
+        text += " "+L(p.Used ? "a11y.clockwise" : "a11y.counterclockwise")+" "+State;
+        if (!Invalid && data.Count>0 && data.Select(p.Pool).Length>0)
+            text += " "+L("panel.card.a11y",data.CountKnown ? L("cards.available",data.Count) : L("cards.countUnknown"))+
+                " "+string.Join(", ",data.Cards.Select(Beijing));
+        return text;
+    }
+
     void Draw()
     {
         presented = Signature;
@@ -127,15 +146,17 @@ sealed partial class RingWindow
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            Point origin = new(38,38);
-            dc.DrawEllipse(B(dark ? "242E3D" : "FAFCFF"), new Pen(Line, 1), origin, 37.5, 37.5);
+            double mid = size/2;
+            Point origin = new(mid,mid);
+            dc.DrawRectangle(Brushes.Transparent,null,new Rect(0,0,size,size));
+            dc.DrawEllipse(B(dark ? "F51F2630" : "FAF7F7F7"),new Pen(B(dark ? "24FFFFFF" : "1F000000"),.7),
+                origin,mid-.7,mid-.7);
             for (int i = 0; i < Math.Max(rows.Length,1); i++)
             {
                 bool tiny = size <= 32, dual = rows.Length == 2;
                 double stroke = tiny ? (dual ? 1.25 : 2) : dual ? 2 : Math.Max(2.6,size*.048);
-                double r = (size/2 - (tiny ? 2.3 : 4.5) - (stroke + (tiny ? 1.1 : 2))*i)*76/size;
-                stroke *= 76/size;
-                dc.DrawEllipse(null, new Pen(B(dark ? "424F61" : "DAE5F1"), stroke), origin, r, r);
+                double r = mid - (tiny ? 2.3 : 4.5) - (stroke + (tiny ? 1.1 : 2))*i;
+                dc.DrawEllipse(null, new Pen(B(dark ? "1AFFFFFF" : "1A000000"), stroke), origin, r, r);
                 if (i >= rows.Length || rows[i].Used == null || Value(rows[i]) <= 0) continue;
                 var pen = new Pen(Hue(rows[i].Used!.Value), stroke) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
                 double part = Value(rows[i]) / 100;
@@ -146,23 +167,23 @@ sealed partial class RingWindow
                     var arc = new StreamGeometry();
                     using (var path = arc.Open())
                     {
-                        path.BeginFigure(new(38,38-r), false, false);
-                        path.ArcTo(new(38+r*Math.Sin(angle),38-r*Math.Cos(angle)),new(r,r),0,part>.5,
+                        path.BeginFigure(new(mid,mid-r), false, false);
+                        path.ArcTo(new(mid+r*Math.Sin(angle),mid-r*Math.Cos(angle)),new(r,r),0,part>.5,
                             p.Used ? SweepDirection.Clockwise : SweepDirection.Counterclockwise,true,false);
                     }
                     dc.DrawGeometry(null, pen, arc);
                 }
             }
         }
-        var layout = new Grid { Width = 76, Height = 76 };
+        var layout = new Grid { Width = size, Height = size };
         layout.Children.Add(new Image { Source = new DrawingImage(visual.Drawing) });
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         string label = center == null ? (busy && last == default ? "…" : "—") : QuotaState.Percent(Value(center),size < 50);
         double font = size <= 32 ? (rows.Length == 2 ? Math.Max(8.5,size*(label.Length>2?.32:.4)) :
             Math.Max(10,size*(label.Length>2?.38:.48))) : size*(rows.Length == 2 ? .26 : label.Length>4 ? .245 : .29);
-        var digits = Text(label,font*76/size,Ink,true);
+        var digits = Text(label,font,dark ? Brushes.White : B("1F2936"),true);
         Typography.SetNumeralAlignment(digits,FontNumeralAlignment.Tabular);
-        stack.Children.Add(new Viewbox { MaxWidth = rows.Length == 2 ? 52 : 59, StretchDirection = StretchDirection.DownOnly, Child = digits });
+        stack.Children.Add(new Viewbox { MaxWidth = size*(rows.Length == 2 ? .69 : .78), StretchDirection = StretchDirection.DownOnly, Child = digits });
         if (size > 32)
         {
             var caption = debug ? L("debug.badge") : center == null ?
@@ -171,20 +192,16 @@ sealed partial class RingWindow
                     status == "status.missingCLI" ? "caption.notConnected" : "caption.unknown") :
                 center.Minutes == 300 ? L("ring.caption.fiveHours",Metric) :
                 rows.Length == 2 ? L("ring.caption.week",Metric) : Metric;
-            var sub = Text(caption,10,Soft,true);
-            sub.MaxWidth = 46;
+            var sub = Text(caption,Math.Max(8,size*.13),Soft,true);
+            sub.MaxWidth = size*.68;
             sub.HorizontalAlignment = HorizontalAlignment.Center;
             stack.Children.Add(sub);
         }
         digits.TextAlignment = TextAlignment.Center;
         layout.Children.Add(stack);
-        face.Children.Add(new Viewbox { Child = layout });
-        string tip = Invalid ? State : string.Join("\n", Slots.Select(q =>
-            q.Used == null ? $"{Period(q)}  {SlotStatus(q)}" :
-            $"{Period(q)}  {Metric} {Percent(q)}  ·  " + (q.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"))));
-        face.ToolTip = tip;
+        face.Children.Add(layout);
+        hover.Content = HoverText();
         UpdateTray(rows);
-        System.Windows.Automation.AutomationProperties.SetName(face,tip +
-            (rows.Length == 2 ? "\n"+L("settings.ring.center")+" "+Period(center ?? (p.Center == 1 ? rows[^1] : rows[0])) : ""));
+        System.Windows.Automation.AutomationProperties.SetName(face,RingDescription(rows,center));
     }
 }

@@ -20,7 +20,8 @@ sealed partial class RingWindow : Window
     readonly CancellationTokenSource stop = new();
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly Forms.NotifyIcon tray = new();
-    readonly Grid face = new();
+    readonly RingSurface face = new() { Focusable = true };
+    readonly ToolTip hover = new();
     readonly Forms.NotifyIcon hoursTray = new();
     readonly bool smoke;
     bool busy, debug, moving;
@@ -116,6 +117,7 @@ sealed partial class RingWindow : Window
                 p.Overlay || (down.Value - e.GetPosition(this)).Length < 4) return;
             down = null;
             moving = true;
+            hover.IsOpen = false;
             tuckTimer.Stop();
             try { DragMove(); Remember(); }
             finally { moving = false; Position(); }
@@ -123,8 +125,20 @@ sealed partial class RingWindow : Window
         MouseLeftButtonUp += (_, _) => {
             if (down == null || moving) return;
             down = null;
-            if (overlayActive) { InvokeUsage(); return; }
-            TogglePanel(this);
+            face.Press?.Invoke();
+        };
+        face.Press = () => {
+            hover.IsOpen = false;
+            if (overlayActive) InvokeUsage();
+            else TogglePanel(this);
+        };
+        face.OpenMenu = Menu;
+        face.MenuOpen = () => menuOpen;
+        face.CloseMenu = () => { if (activeMenu != null) activeMenu.IsOpen = false; };
+        face.ToolTip = hover;
+        face.ToolTipOpening += (_,e) => {
+            if (moving || menuOpen || panel != null) e.Handled = true;
+            else hover.Content = HoverText();
         };
         face.RenderTransform = slide;
         Content = new Grid { ClipToBounds = true, Children = { face } };
@@ -189,6 +203,7 @@ sealed partial class RingWindow : Window
     void Menu()
     {
         if (menuOpen) return;
+        hover.IsOpen = false;
         panel?.Close();
         var menu = activeMenu = MakeMenu();
         menuOpen = true;
@@ -275,6 +290,7 @@ sealed partial class RingWindow : Window
 
     void Tick()
     {
+        if (hover.IsOpen) hover.Content = HoverText();
         if (Signature != presented) Present();
         if (!debug && !busy && !network.Offline && (quota.Due(Now) || Now >= next))
             _ = Refresh();

@@ -17,6 +17,68 @@ sealed partial class RingWindow
         if (!success) throw new InvalidOperationException(name);
     }
 
+    void CheckRings()
+    {
+        var original = data;
+        var hoursSetting = p.Hours;
+        var theme = p.Theme;
+        foreach (var mode in new[] {1,2})
+        {
+            p.Theme=mode;
+            SetTheme();
+            var colors = new[]{69.99,70,79.99,80,89.99,90,100}.Select(v=>Hue(v).ToString()).ToArray();
+            Check(colors.Distinct().Count()==4 && colors[1]==colors[2] && colors[3]==colors[4] && colors[5]==colors[6],"U07 thresholds");
+            foreach (int size in new[]{26,32,56,64,76})
+            foreach (bool dual in new[]{false,true})
+            {
+                p.Size=size;
+                p.Week=dual;
+                p.Hours=true;
+                data=new(new(){["codex"]=[new(10080,100,null),new(300,0,null)]},"","",0,[]);
+                Draw();
+                var layout=(Grid)face.Children[0];
+                var drawing=(DrawingGroup)((DrawingImage)((Image)layout.Children[0]).Source).Drawing;
+                var paths = drawing.Children.OfType<GeometryDrawing>().Where(d=>d.Pen != null).ToArray();
+                Check(paths.Length==(dual ? 4 : 3) && layout.Width==size && Math.Abs(paths[1].Pen.Thickness -
+                    (size<=32 ? dual ? 1.25:2 : dual ? 2:Math.Max(2.6,size*.048)))<.01,"U06 ring widths");
+                var text = Descendants<TextBlock>(layout).Select(t=>t.Text).ToArray();
+                Check(text[0]==(dual ? "0" : "100")+(size>32 ? "%" : "") &&
+                    (size<=32 ? text.Length==1 : text[1]==L(dual ? "ring.caption.week" : "ring.caption.fiveHours",Metric)),
+                    "U06 captions");
+            }
+        }
+        p.Week=true;
+        p.Hours=hoursSetting;
+        data=original;
+        p.Theme=theme;
+        p.Size=64;
+        SetTheme();
+        foreach (bool used in new[]{true,false})
+        {
+            p.Used=used;
+            Draw();
+            var drawing=(DrawingGroup)((DrawingImage)((Image)((Grid)face.Children[0]).Children[0]).Source).Drawing;
+            var arcs=drawing.Children.OfType<GeometryDrawing>().Where(d=>d.Geometry is StreamGeometry).ToArray();
+            Check(arcs.Length==2 && arcs[0].Pen.Brush.ToString()==Hue(38).ToString() &&
+                arcs[1].Pen.Brush.ToString()==Hue(77).ToString(),"U07 independent arcs");
+            for (int i=0;i<arcs.Length;i++)
+            {
+                var arc = arcs[i];
+                double r = 27.5-4*i;
+                Point Sample(double sign) => new(32+sign*r*Math.Sin(.3),32-r*Math.Cos(.3));
+                Check(arc.Geometry.StrokeContains(arc.Pen,Sample(used ? 1:-1)) &&
+                    !arc.Geometry.StrokeContains(arc.Pen,Sample(used ? -1:1)),"U07 sweep");
+            }
+            string description = System.Windows.Automation.AutomationProperties.GetName(face);
+            Check(description.Contains(L(used ? "a11y.clockwise" : "a11y.counterclockwise")) &&
+                description.Contains(Beijing(data.Cards[0])) && ToolTipService.GetInitialShowDelay(face)==350,"U08 description");
+        }
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(face);
+        Check(peer?.GetAutomationControlType()==System.Windows.Automation.Peers.AutomationControlType.Button &&
+            peer is System.Windows.Automation.Provider.IInvokeProvider && peer is System.Windows.Automation.Provider.IExpandCollapseProvider,
+            "U08 button actions");
+    }
+
     void CheckPanels()
     {
         string[] Lines() => Descendants<TextBlock>(details!).Select(t=>t.Text).ToArray();
