@@ -4,13 +4,13 @@
 
 ## 查看额度
 
-- **系统托盘**显示中心数字，Windows 可能将图标收在任务栏的隐藏图标区。左键打开完整面板，右键打开菜单。
-- **额度条**默认靠近主屏幕任务栏上方，可拖动。可在「显示」单独关闭。它是独立悬浮窗，不会修改 Windows 任务栏。
-- **圆环**外圈为本周，内圈为 5 小时。仅一个可用周期时自动显示单环。拖动可移动，点击打开订阅面板，右键打开设置。绝对重置时间按北京时间显示。
-- **设置**分为通用、显示、圆环、订阅、API、提醒、关于。设置保存在当前用户的 `HKCU\Software\CodexRing`。语言资源与 macOS 共用。时间预测采用周期内平均使用速度，只作估算。
+- **任务栏通知区域**直接显示所选周期的额度百分数。本周是圆角方形，5 小时是圆形。默认只显示本周。账号支持双周期时，可在「圆环」勾选两个周期，通知区域会各显示一个图标。切换圆环中心不影响这两个读数。悬停看周期、精确百分比和重置时间，左键打开完整面板，右键打开菜单。
+- **托盘可见性**由「显示」里的两个开关控制。关闭数字时只显示应用图标。Windows 可能把图标折叠到时钟旁的「∧」里，可把图标从隐藏区拖到常显区。图标的位置和顺序由系统管理。
+- **圆环**外圈为本周，内圈为 5 小时。仅有周额度时显示单环。已勾选但暂时失效的周期显示为「—」。拖动可移动，点击打开紧凑订阅卡片，右键打开菜单。绝对重置时间按北京时间显示。
+- **设置**分为通用、显示、圆环、订阅、API、提醒、关于。设置保存在当前用户的 `HKCU\Software\CodexRing`。语言资源与 macOS 共用。时间预测采用周期内平均使用速度，只作估算。额度和账号信息独立刷新，超过五分钟的额度不再显示。
 - **跟随与覆盖**默认关闭。覆盖模式使用 Windows UI Automation 在 Codex 侧栏底部查找带有可识别标签的用量按钮。找不到符合条件的按钮时回退到普通跟随。该功能处于实验阶段。
 - **提醒**默认关闭。通知取决于 Windows 通知设置。恢复彩带可独立开启。连续点击「关于」的程序图标五次打开调试页，模拟数据不会保存。
-- **API**默认关闭。开启后填写可查询组织费用的 Admin API Key，按需填写项目 ID 和预算，点击保存。Key 使用当前 Windows 账户的 DPAPI 加密后保存在本机，可单独删除。费用统计查询 OpenAI Costs API，预算不代表账户余额。
+- **API**默认关闭。开启后填写可查询组织费用的 Admin API Key，按需填写项目 ID 和预算，点击保存。Key 使用当前 Windows 账户的 DPAPI 加密后保存在本机，可单独删除。在同一次运行中切页或关闭设置会保留输入草稿。保存或删除成功后清空密钥输入框，退出应用会丢弃未保存的编辑。费用统计查询 OpenAI Costs API，预算不代表账户余额。
 - **更新**默认关闭。手动检查会查询 GitHub 的最新 Release。普通预览版未内置签名公钥，只提供检查和手动下载。自动安装仅在构建时配置了更新公钥的版本中提供。
 
 ## Build and test
@@ -25,7 +25,7 @@ Run these commands at the repository root with the .NET 10 SDK on Windows. A rep
 
 The x64 publish includes .NET. Close the running app before rebuilding in place or pass `-OutputDirectory` to the build script. Use `./windows/test.ps1 -Live` to check a signed-in local Codex installation. This reports the presence of account metadata and the supported window lengths. The default tests use synthetic data.
 
-Run the app with `--smoke` to exercise both panels, all settings pages, and reopening settings with synthetic data. Set `CODEXRING_PREVIEW` to an existing output directory for PNGs. The UI smoke test needs a Windows desktop. To use the regular app, left-click the tray icon or floating strip for details, right-click for settings, or launch the app again.
+Run the app with `--smoke` to exercise both panels, all settings pages, and reopening settings with synthetic data. Set `CODEXRING_PREVIEW` to an existing output directory for PNGs. The UI smoke test needs a Windows desktop. To use the regular app, left-click either notification area icon for details, right-click for settings, or launch the app again.
 
 ## Signed updates
 
