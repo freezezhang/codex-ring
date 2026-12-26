@@ -14,6 +14,7 @@ sealed partial class RingWindow
 {
     Window? panel;
     StackPanel? details;
+    Decorator? accountHeader;
     bool compact;
     System.Drawing.Point? trayPoint;
     DateTimeOffset dismissed;
@@ -69,41 +70,37 @@ sealed partial class RingWindow
         compact = source == this;
         trayPoint = compact ? null : System.Windows.Forms.Cursor.Position;
         ScheduleTuck();
-        double width = compact ? 266 : 342;
+        double width = compact ? 260 : 320;
         panel = new Window {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
+            FontFamily = new("Segoe UI, Microsoft YaHei UI"),
             Width = width, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
             Title = L("panel.windowTitle"), Topmost = true, ShowInTaskbar = false, Icon = Icon
         };
         var work = WorkArea(source ?? this, source == null);
         panel.MaxHeight = work.Height - 12;
-        details = new();
+        // Keep a gap below the fixed header even when the first row scrolls out of view.
+        double headerGap = compact ? 0 : 8;
+        details = new() { Margin = compact ? new(0) : new(12,12-headerGap,12,12) };
         var root = new DockPanel();
-        var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        void ActionIcon(string icon, string name, Action run)
+        if (!compact)
         {
-            var b = Button(icon, run);
-            if (name == "common.refresh") refreshButton = b;
-            b.FontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-            b.FontSize = 16;
-            b.ToolTip = L(name);
-            b.Margin = new(5,0,0,0);
-            System.Windows.Automation.AutomationProperties.SetName(b,L(name));
-            actions.Children.Add(b);
+            accountHeader = new Decorator();
+            DockPanel.SetDock(accountHeader,Dock.Top);
+            root.Children.Add(accountHeader);
+            var footer = PanelFooter();
+            DockPanel.SetDock(footer,Dock.Bottom);
+            root.Children.Add(footer);
         }
-        ActionIcon("\uE72C","common.refresh",ManualRefresh);
-        ActionIcon("\uE713","common.settings",Settings);
-        ActionIcon("\uE7E8","menu.quit",Quit);
-        var footer = Pair(Text("  CodexRing",14,Soft,true),actions,10);
-        DockPanel.SetDock(footer,Dock.Bottom);
-        if (!compact) root.Children.Add(footer);
-        var content = new ScrollViewer { Content = details, Focusable = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var content = new ScrollViewer { Content = details, Focusable = true, MaxHeight=440-headerGap, Margin=new(0,headerGap,0,0),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        if (!Contrast) { content.Template=PanelScroll; content.Foreground=PanelSecondary; }
         System.Windows.Automation.AutomationProperties.SetName(content,L("panel.subscription"));
         root.Children.Add(content);
-        var frame = Box(root,Back,compact ? 12 : 16,compact ? 0 : 12);
+        var frame = Box(root,PanelSurface,compact ? 12 : 16,0);
         frame.Width = width;
-        frame.BorderThickness = new(1);
-        frame.BorderBrush = Line;
+        frame.BorderThickness = new(compact ? 0 : .5);
+        frame.BorderBrush = Contrast ? Ink : B(dark ? "484848" : "D5D5D6");
         panel.Content = frame;
         UpdatePanel();
         panel.KeyDown += (_, e) => { if (e.Key == Key.Escape) panel?.Close(); };
@@ -114,7 +111,7 @@ sealed partial class RingWindow
                 if (panel == sender && panel is { IsVisible: true, IsActive: false }) panel.Close();
             });
         };
-        panel.Closed += (_, _) => { panel = null; details = null; anchor = null; refreshButton = null; clockUpdates.Clear(); ScheduleTuck(); };
+        panel.Closed += (_, _) => { panel = null; details = null; accountHeader = null; anchor = null; refreshButton = null; clockUpdates.Clear(); ScheduleTuck(); };
         panel.Loaded += (_, _) => { FitPanel(); if (compact) content.Focus(); };
         panel.SizeChanged += (_, _) => FitPanel();
         if (!smoke && p.Motion && SystemParameters.ClientAreaAnimation)
@@ -171,16 +168,21 @@ sealed partial class RingWindow
         FitPanel();
     }
 
-    Grid Meter(double percentage, double used, int divisions = 0, Func<Pace?>? pace = null)
+    Grid Meter(double percentage, double used, int divisions = 0, Func<Pace?>? pace = null,bool popover=false)
     {
-        var g = new Grid { Height = 8, Margin = new(0,9,0,4), Background = Line, ClipToBounds = true };
+        double height = popover ? 7 : 8;
+        var g = new Grid { Height = height, Margin = popover ? new(0,compact ? 8 : 10,0,0) : new(0,9,0,4),
+            Background = popover && !Contrast ? B(dark ? "17FFFFFF" : "17000000") : Line, ClipToBounds = true };
+        if (popover) g.SizeChanged += (_,_) =>
+            g.Clip=new RectangleGeometry(new Rect(g.RenderSize),height/2,height/2);
         g.ColumnDefinitions.Add(new() { Width = new(percentage,GridUnitType.Star) });
         g.ColumnDefinitions.Add(new() { Width = new(100-percentage,GridUnitType.Star) });
-        g.Children.Add(new Border { Background = Hue(used), CornerRadius = new(4) });
+        g.Children.Add(new Border { Background = popover ? PanelHue(used) : Hue(used), CornerRadius = new(height/2) });
         var marks = new Canvas();
         Grid.SetColumnSpan(marks,2);
         g.Children.Add(marks);
-        var marker = new Rectangle { Width = 3, Height = 8, Visibility = Visibility.Collapsed };
+        var marker = new Border { Width = 5, Height = height, Visibility = Visibility.Collapsed,
+            BorderBrush = Contrast ? Back : B("CC000000"), BorderThickness = new(1.5,0,1.5,0) };
         void MoveMarker()
         {
             if (pace?.Invoke() is not {} current || Math.Abs(current.Elapsed*100-used) <= 2)
@@ -190,21 +192,22 @@ sealed partial class RingWindow
             }
             marker.Visibility = Visibility.Visible;
             marker.ToolTip = g.ToolTip;
-            marker.Fill = current.Elapsed*100 < used ? B("E14152") : B("00AD75");
-            Canvas.SetLeft(marker,(p.Used ? current.Elapsed : 1-current.Elapsed)*marks.ActualWidth-1.5);
+            marker.Background = Contrast ? Ink : current.Elapsed*100 < used ? B("FF453A") : B("30D158");
+            double x=(p.Used ? current.Elapsed : 1-current.Elapsed)*marks.ActualWidth;
+            Canvas.SetLeft(marker,Math.Clamp(x-marker.Width/2,0,Math.Max(0,marks.ActualWidth-marker.Width)));
         }
         if (pace != null) clockUpdates.Add(MoveMarker);
         marks.SizeChanged += (_, _) => {
             marks.Children.Clear();
             void Mark(double part, Brush color, double width)
             {
-                var rect = new Rectangle { Width = width, Height = 8, Fill = color };
+                var rect = new Rectangle { Width = width, Height = height, Fill = color };
                 Canvas.SetLeft(rect,part*marks.ActualWidth-width/2);
                 marks.Children.Add(rect);
             }
             if (p.Ticks != 0)
                 for (int i = 1; i < divisions; i++)
-                    Mark((double)i/divisions,B((p.Ticks == 1 ? "66" : "E6")+(dark ? "FFFFFF" : "172636")),p.Ticks);
+                    Mark((double)i/divisions,Contrast ? Ink : B((p.Ticks == 1 ? "66" : "E6")+(dark ? "FFFFFF" : "000000")),p.Ticks);
             if (pace != null) { marks.Children.Add(marker); MoveMarker(); }
         };
         return g;
@@ -220,48 +223,59 @@ sealed partial class RingWindow
         details.Children.Clear();
         void Card(StackPanel s)
         {
-            var card = Box(s);
-            if (details.Children.Count > 0) card.Margin = new(0,9,0,0);
+            var card = SectionCard(s);
+            if (details.Children.Count > 0) card.Margin = new(0,12,0,0);
             details.Children.Add(card);
         }
+        if (accountHeader != null) accountHeader.Child=AccountCard();
+        var s = new StackPanel();
         if (!compact)
         {
-            var account = new StackPanel();
-            var email = Text(debug ? L("debug.badge") : identity.Email == "" ? L("panel.account.missing") : identity.Email,14,Ink,true);
-            email.ToolTip = email.Text;
-            account.Children.Add(Pair(email, Text("  " + Plan,13,Accent,true)));
-            account.Children.Add(Text(last == default ? L("common.neverRefreshed") :
-                L("menu.refreshedAt",last.ToOffset(TimeSpan.FromHours(8)).ToString("HH:mm:ss")),12,Soft));
-            Card(account);
+            var heading = PanelText(L("panel.subscription"),15,PanelInk,true);
+            heading.FontWeight=FontWeights.Bold;
+            s.Children.Add(heading);
         }
-        var s = new StackPanel();
-        if (!compact) s.Children.Add(Text(L("panel.subscription"),16,Ink,true));
-        if (debug) s.Children.Add(Text(L("status.debug"),14,Accent,true));
-        if (Live.Length == 0) s.Children.Add(Text(State,14,Soft));
+        if (debug)
+        {
+            var badge=PanelText(L("status.debug"),12,Accent,true);
+            badge.Margin=new(0,compact ? 0 : 8,0,0);
+            s.Children.Add(badge);
+        }
+        if (Live.Length == 0)
+        {
+            var state=PanelText(State,13,PanelSecondary);
+            state.TextWrapping=TextWrapping.Wrap;
+            state.Margin=new(0,compact ? 0 : 14,0,0);
+            s.Children.Add(state);
+        }
         foreach (var q in Slots.Reverse().Where(_ => Live.Length > 0))
         {
             if (q.Used is not double used)
             {
-                s.Children.Add(Pair(Text(Period(q)),Text(SlotStatus(q),13,Soft),12));
+                s.Children.Add(PanelRow(PanelText(Period(q),13,PanelInk,true),
+                    RightValue(PanelText(SlotStatus(q),12,PanelSecondary)),8,s.Children.Count==0 ? 0 : 14));
                 continue;
             }
-            var reset = Text("",12,Soft);
-            var title = Text(Period(q) + "  " + Metric,14,Ink,true);
+            var reset = PanelText("",11.5,PanelSecondary);
             if (compact)
             {
-                s.Children.Add(Pair(title,Text(Percent(q),23,Ink,true),s.Children.Count == 0 ? 0 : 12));
+                var title = new StackPanel { Orientation=Orientation.Horizontal };
+                title.Children.Add(PanelText(Period(q),14,PanelInk,true));
+                title.Children.Add(PanelText("  "+Metric,11.5,PanelSecondary));
+                s.Children.Add(Pair(title,PanelText(Percent(q),24,PanelInk,true),s.Children.Count == 0 ? 0 : 12));
+                reset.Margin=new(0,4,0,0);
                 s.Children.Add(reset);
             }
             else
             {
-                title.Text += " " + Percent(q);
-                title.FontSize = 13;
-                s.Children.Add(Pair(title,reset,13));
+                var title = PanelText(Period(q)+" "+Metric+" "+Percent(q),13,PanelInk,true);
+                s.Children.Add(PanelRow(title,RightValue(reset),8,16));
             }
             Pace? CurrentPace() => p.Pace ? Pace.Calculate(q,Now,p.Days) : null;
-            var meter = Meter(Value(q),used,q.Minutes == 300 ? 5 : p.Days,CurrentPace);
+            var meter = Meter(Value(q),used,q.Minutes == 300 ? 5 : p.Days,CurrentPace,true);
             s.Children.Add(meter);
-            var info = Text("",12,Soft);
+            var info = PanelText("",11.5,PanelSecondary);
+            info.Margin=new(0,compact ? 8 : 10,0,0);
             info.TextWrapping = TextWrapping.Wrap;
             info.ToolTip = L("pace.explanation",q.Minutes == 10080 && p.Days is >=4 and <=6 ?
                 L("pace.basis.workDays",p.Days) : L("pace.basis.elapsed"));
@@ -282,13 +296,13 @@ sealed partial class RingWindow
         }
         if (data.Count > 0 && !Invalid && data.Select(p.Pool).Length != 0)
         {
-            s.Children.Add(new Border { Background = Line, Height = 1, Margin = new(0,13,0,10) });
+            s.Children.Add(new Border { Background = PanelDivider, Height = .5, Margin = new(0,15,0,15) });
             var count = data.CountKnown ? L("cards.available",data.Count) : L("cards.countUnknown");
-            s.Children.Add(Pair(Text(L("panel.resetCards"),13,Ink,true),Text(count,12,Soft)));
+            s.Children.Add(Pair(PanelText(L("panel.resetCards"),12,compact ? PanelInk : PanelSecondary,true),PanelText(count,11.5,PanelSecondary)));
             foreach (var date in data.Cards)
             {
-                var row = Text("",13,Soft);
-                row.Margin = new(4,5,0,0);
+                var row = PanelText("",12,PanelSecondary);
+                row.Margin = new(compact ? 4 : 16,compact ? 5 : 8,0,0);
                 row.ToolTip = L("panel.card.help",Beijing(date));
                 s.Children.Add(row);
                 clockUpdates.Add(() => {
@@ -296,12 +310,12 @@ sealed partial class RingWindow
                     row.Text = "◷   " + (left.TotalSeconds <= 0 ? L("cards.expired") :
                         left.TotalHours <= 24 ? Duration(left,true) : Beijing(date));
                     row.Foreground = left.TotalHours switch {
-                        <=24 => Hue(95), <=72 => Hue(85), <=168 => Hue(72), _ => Soft };
+                        <=24 => PanelHue(95), <=72 => PanelHue(85), <=168 => PanelHue(72), _ => PanelSecondary };
                 });
             }
-            for (int i=0; i<data.MissingDates; i++) s.Children.Add(Text(L("cards.timeMissing"),13,Soft));
+            for (int i=0; i<data.MissingDates; i++) s.Children.Add(PanelText(L("cards.timeMissing"),12,PanelSecondary));
             if (data.Count > data.Cards.Length + data.MissingDates)
-                s.Children.Add(Text(L("cards.partialTimeMissing"),13,Soft));
+                s.Children.Add(PanelText(L("cards.partialTimeMissing"),12,PanelSecondary));
         }
         Card(s);
         if (!compact && p.Costs && hasKey) Card(CostCard());

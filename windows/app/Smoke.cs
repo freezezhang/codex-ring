@@ -70,6 +70,7 @@ sealed partial class RingWindow
             CheckWindowTransparency();
             SavePreview(this,"ring");
             CheckTray();
+            CheckPanelPreview();
             await CheckQueries();
             CheckTime();
             CheckIdentity();
@@ -96,19 +97,35 @@ sealed partial class RingWindow
             SavePreview((FrameworkElement)debugWindow!.Content,"debug");
             debugWindow.Close();
             TogglePanel(null);
-            if (panel == null || compact || details?.Children.Count != 3) throw new InvalidOperationException("Full panel");
-            var quotaCard = details.Children[1];
+            if (panel == null || compact || accountHeader?.Child==null || details?.Children.Count != 2) throw new InvalidOperationException("Full panel");
+            var quotaCard = details.Children[0];
             for (int i=0; i<60; i++) PanelTick();
-            if (quotaCard != details.Children[1]) throw new InvalidOperationException("Rebuilt on tick");
-            SavePreview((FrameworkElement)panel.Content,"panel");
+            if (quotaCard != details.Children[0]) throw new InvalidOperationException("Rebuilt on tick");
+            SavePreview((FrameworkElement)panel.Content,"panel",2);
+            p.Theme=2;
+            SetTheme();
+            panel.Close();
+            dismissed=default;
+            TogglePanel(null);
+            SavePreview((FrameworkElement)panel!.Content,"panel-dark",2);
+            var viewer = Descendants<ScrollViewer>(panel).Single();
+            Check(viewer.ViewportHeight<viewer.MaxHeight-1 || viewer.ScrollableHeight==0,"Dual quota and API fit without scroll");
+            panel.MaxHeight=400;
+            panel.UpdateLayout();
+            viewer.ScrollToEnd();
+            panel.UpdateLayout();
+            Check(viewer.VerticalOffset>0 && accountHeader!.IsVisible,"Fixed header and scroll");
+            SavePreview((FrameworkElement)panel.Content,"panel-scrolled",2);
             panel.Close();
             if (panel != null) throw new InvalidOperationException("Panel did not close");
             dismissed = default;
             TogglePanel(this);
             if (panel == null) throw new InvalidOperationException("Compact panel did not open");
             if (!compact || details?.Children.Count != 1) throw new InvalidOperationException("Compact contents");
-            SavePreview((FrameworkElement)panel.Content,"compact");
+            SavePreview((FrameworkElement)panel.Content,"compact",2);
             panel.Close();
+            p.Theme=1;
+            SetTheme();
             settings!.Close();
             Settings();
             if (!settings!.IsVisible) throw new InvalidOperationException("Settings did not reopen");
@@ -351,6 +368,60 @@ sealed partial class RingWindow
         Apply();
     }
 
+    void CheckPanelPreview()
+    {
+        var saved=(data,identity,p.Used,p.Ticks,p.Costs,p.Theme,testTime,received,last);
+        testTime = new DateTimeOffset(2026,12,26,14,27,32,TimeSpan.FromHours(8));
+        received=last=Now;
+        data = new(new() { ["codex"] = [new(10080,6,Now.AddDays(6).AddHours(18).AddMinutes(45).AddSeconds(39))] },
+            "demouser@example.com","prolite",0,[]);
+        identity=data;
+        p.Used=true;
+        p.Ticks=0;
+        p.Costs=false;
+        quota.Observe(data,p.Pool);
+        foreach (int theme in new[] { 2,1 })
+        {
+            p.Theme=theme;
+            SetTheme();
+            dismissed=default;
+            TogglePanel(null);
+            panel!.UpdateLayout();
+            Check(panel.Width==320 && accountHeader?.Child!=null && details!.Children.Count==1 &&
+                !HasHours && Descendants<TextBlock>(details!).Any(t=>t.Text=="本周 已用 6%") &&
+                Descendants<TextBlock>(accountHeader!).Any(t=>t.Text=="Pro 100"),"Popover layout");
+            SavePreview((FrameworkElement)panel.Content,theme==2 ? "week-dark" : "week-light",2);
+            if (theme==2)
+            {
+                identity = identity with { Email="this.is.a.very.long.email.address@example.com" };
+                UpdatePanel();
+                panel.UpdateLayout();
+                var abbreviated=Descendants<TextBlock>(accountHeader!).Single(t=>t.ToolTip as string==identity.Email);
+                Check(abbreviated.Text.Contains('…') && abbreviated.Text.EndsWith(".com"),"Popover long account");
+                SavePreview((FrameworkElement)panel.Content,"week-long",2);
+                var language=p.Language;
+                foreach (var code in codes)
+                {
+                    p.Language=code;
+                    Translate();
+                    UpdatePanel();
+                    panel.UpdateLayout();
+                    Check(Descendants<TextBlock>(accountHeader!).Any(t=>t.Text==L("panel.account")) &&
+                        Descendants<TextBlock>(details!).Any(t=>t.Text==ResetText(Slots[0])),
+                        "Popover localization "+code);
+                    if (code=="en") SavePreview((FrameworkElement)panel.Content,"week-en",2);
+                }
+                p.Language=language;
+                Translate();
+            }
+            panel.Close();
+            identity=data;
+        }
+        (data,identity,p.Used,p.Ticks,p.Costs,p.Theme,testTime,received,last)=saved;
+        dismissed=default;
+        Apply();
+    }
+
     void CheckTray()
     {
         if (Application.Current.Windows.Count != 1 || !weekIcon || !hoursIcon ||
@@ -413,15 +484,15 @@ sealed partial class RingWindow
             Alpha(w/2,h/2)>0, $"Ring {w}x{h} {Visibility} face {face.RenderSize} alpha: corners {Alpha(0,0)}/{Alpha(w-1,0)}/{Alpha(0,h-1)}/{Alpha(w-1,h-1)}, center {Alpha(w/2,h/2)}");
     }
 
-    static void SavePreview(FrameworkElement content,string name)
+    static void SavePreview(FrameworkElement content,string name,int scale=1)
     {
         var output = Environment.GetEnvironmentVariable("CODEXRING_PREVIEW");
         if (string.IsNullOrEmpty(output)) return;
         content.Measure(new Size(900,900));
         content.Arrange(new Rect(new Point(),content.DesiredSize));
         content.UpdateLayout();
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth),
-            (int)Math.Ceiling(content.ActualHeight),96,96,PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth*scale),
+            (int)Math.Ceiling(content.ActualHeight*scale),96*scale,96*scale,PixelFormats.Pbgra32);
         bitmap.Render(content);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));

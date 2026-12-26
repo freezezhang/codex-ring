@@ -169,9 +169,9 @@ sealed partial class RingWindow
     StackPanel CostCard()
     {
         var s = new StackPanel();
-        var scope = Text(L(p.Project.Length == 0 ? "organization" : "api.panel.project"),12,Soft);
+        var scope = PanelText(L(p.Project.Length == 0 ? "organization" : "api.panel.project"),11.5,PanelSecondary);
         scope.ToolTip = p.Project.Length == 0 ? L("api.panel.organization.help") : p.Project;
-        s.Children.Add(Pair(Text("OpenAI API",16,Ink,true),scope));
+        s.Children.Add(Pair(PanelText("OpenAI API",15,PanelInk,true),scope));
         void Actions()
         {
             var group = new StackPanel { Orientation = Orientation.Horizontal };
@@ -183,28 +183,28 @@ sealed partial class RingWindow
         }
         if (spent != null && !CostCurrent)
         {
-            s.Children.Add(Text(L("api.panel.stale"),14,Soft));
-            s.Children.Add(Text(L("panel.lastSuccessfulRefresh",Beijing(costFetched)),12,Soft));
+            s.Children.Add(PanelText(L("api.panel.stale"),13,PanelSecondary));
+            s.Children.Add(PanelText(L("panel.lastSuccessfulRefresh",Beijing(costFetched)),11.5,PanelSecondary));
             Actions();
             return s;
         }
         if (costStatus is not ("api.status.connected" or "api.status.saved"))
         {
-            s.Children.Add(Text(L(costStatus),14,Soft));
+            s.Children.Add(PanelText(L(costStatus),13,PanelSecondary));
             if (costStatus != "common.refreshing") Actions();
         }
         if (spent is not decimal cost) return s;
         var ratio = Budget is > 0 ? Math.Max(0,(double)cost)/(double)Budget.Value*100 : 0;
-        s.Children.Add(Pair(Text(L("api.panel.spent",$"${cost:F2}"),14,Ink,true),
-            Text(Budget == null ? "" : $"{Metric} {(p.Used ? ratio : Math.Max(0,100-ratio)):0}%"),10));
+        s.Children.Add(Pair(PanelText(L("api.panel.spent",$"${cost:F2}"),13,PanelInk,true),
+            PanelText(Budget == null ? "" : $"{Metric} {(p.Used ? ratio : Math.Max(0,100-ratio)):0}%",13,PanelInk,true),16));
         if (Budget != null)
         {
-            var bar = Meter(Math.Clamp(p.Used ? ratio : 100-ratio,0,100),ratio);
+            var bar = Meter(Math.Clamp(p.Used ? ratio : 100-ratio,0,100),ratio,popover:true);
             bar.ToolTip = L(p.Budget.HasValue ? "api.panel.total.manual.help" : "api.panel.total.estimated.help");
             s.Children.Add(bar);
         }
-        s.Children.Add(Pair(Text(Budget == null ? L("api.panel.noBudget") : L("api.panel.total","$"+Budget.Value.ToString("F2")),12,Soft),
-            Text($"{billing.Start:yyyy.MM.dd} – {billing.End:yyyy.MM.dd}",12,Soft),5));
+        s.Children.Add(PanelRow(PanelText(Budget == null ? L("api.panel.noBudget") : L("api.panel.total","$"+Budget.Value.ToString("F2")),11.5,PanelSecondary),
+            RightValue(PanelText($"{billing.Start:yyyy.MM.dd} – {billing.End:yyyy.MM.dd}",11,PanelSecondary)),8,10));
         return s;
     }
 

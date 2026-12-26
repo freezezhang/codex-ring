@@ -328,7 +328,7 @@ sealed partial class RingWindow
             Check(cards.Length == 5 && cards[2].Text.Contains(Duration(TimeSpan.FromHours(24),true)) &&
                 cards[3].Text.Contains(L("cards.expired")) &&
                 cards.Select(t=>t.Foreground.ToString()).SequenceEqual(
-                    new[]{Hue(72),Hue(85),Hue(95),Hue(95),Soft}.Select(b=>b.ToString())),"T07 rolling boundaries");
+                    new[]{PanelHue(72),PanelHue(85),PanelHue(95),PanelHue(95),PanelSecondary}.Select(b=>b.ToString())),"T07 rolling boundaries");
             var end = All[1].Reset;
             var before = ResetText(All[1]);
             Check(HoverText().Contains(before),"D01 initial tooltip");
@@ -386,14 +386,14 @@ sealed partial class RingWindow
         {
             p.Used=isUsed;
             p.Ticks=ticks;
-            var bar = Meter(isUsed ? 80 : 20,80,5,()=>new(.3,null));
+            var bar = Meter(isUsed ? 80 : 20,80,5,()=>new(.3,null),true);
             bar.Measure(new Size(200,8));
             bar.Arrange(new Rect(0,0,200,8));
             bar.UpdateLayout();
             var marks = (Canvas)bar.Children[1];
             var marker = (FrameworkElement)marks.Children[marks.Children.Count-1];
             Check(marks.Children.Count == (ticks==0 ? 1 : 5) && marker.Visibility == Visibility.Visible &&
-                Math.Abs(Canvas.GetLeft(marker)+1.5-(isUsed ? 60:140)) < .01 &&
+                Math.Abs(Canvas.GetLeft(marker)+marker.Width/2-(isUsed ? 60:140)) < .01 &&
                 bar.ColumnDefinitions[0].Width.Value == (isUsed ? 80 : 20),"T04 mirrored meter");
             clockUpdates.Clear();
         }
