@@ -846,24 +846,44 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         guard preferences.canTogglePositionLock else { return }
         var p=preferences;p.togglePositionLock();model.preferences=p
     }
+    static func ringMenuItem(for entry:RingMenuEntry,canRefresh:Bool,canToggleLock:Bool)->NSMenuItem {
+        let item:NSMenuItem
+        let symbol:String
+        var description:String?
+        switch entry {
+        case .refresh:
+            item=NSMenuItem(title:L10n.string("menu.refreshNow"),action:#selector(RingApplication.refreshFromMenu),keyEquivalent:"r")
+            item.isEnabled=canRefresh
+            symbol="arrow.clockwise"
+            description=L10n.string("common.refresh")
+        case .positionLock(let locked):
+            item=NSMenuItem(title:L10n.string("menu.pin"),action:#selector(RingApplication.togglePositionLock),keyEquivalent:"")
+            item.isEnabled=canToggleLock
+            if !canToggleLock { item.toolTip=L10n.string("menu.pin.overlay") }
+            symbol=locked ? "pin.fill":"pin"
+            description=L10n.string(locked ? "menu.pin.locked":"menu.pin.unlocked")
+        case .hideRing:
+            item=NSMenuItem(title:L10n.string("menu.hideRing"),action:#selector(RingApplication.hideRing),keyEquivalent:"")
+            symbol="eye.slash"
+        case .settings:
+            item=NSMenuItem(title:L10n.string("menu.settings"),action:#selector(RingApplication.openSettings),keyEquivalent:",")
+            symbol="gearshape"
+        case .quit:
+            item=NSMenuItem(title:L10n.string("menu.quitShort"),action:#selector(RingApplication.quit),keyEquivalent:"q")
+            symbol="power"
+        }
+        item.image=NSImage(systemSymbolName:symbol,accessibilityDescription:description ?? item.title)
+        return item
+    }
     private func showMenu(event:NSEvent? = nil) {
         guard activeContextMenu == nil else { return }
         quotaMenuBar?.close()
         ring.dismissHover()
         hideWork?.cancel();reveal(animated:false);let menu=NSMenu();menu.autoenablesItems=false
         for entry in RingMenuSpec.entries(for:preferences) {
-            let item:NSMenuItem
-            switch entry {
-            case .refresh:item=NSMenuItem(title:L10n.string("menu.refreshNow"),action:#selector(refreshFromMenu),keyEquivalent:"r");item.image=NSImage(systemSymbolName:"arrow.clockwise",accessibilityDescription:L10n.string("common.refresh"));item.isEnabled = !fetching && !debugState.isEnabled
-            case .settings:item=NSMenuItem(title:L10n.string("menu.settings"),action:#selector(openSettings),keyEquivalent:",")
-            case .positionLock(let locked):item=NSMenuItem(title:L10n.string("menu.pin"),action:#selector(togglePositionLock),keyEquivalent:"");item.image=NSImage(systemSymbolName:locked ? "pin.fill":"pin",accessibilityDescription:locked ? L10n.string("menu.pin.locked"):L10n.string("menu.pin.unlocked"))
-                item.isEnabled=preferences.canTogglePositionLock
-                if !item.isEnabled { item.toolTip=L10n.string("menu.pin.overlay") }
-            case .hideRing:
-                item=NSMenuItem(title:L10n.string("menu.hideRing"),action:#selector(hideRing),keyEquivalent:"")
-                item.image=NSImage(systemSymbolName:"eye.slash",accessibilityDescription:item.title)
-            case .quit:menu.addItem(.separator());item=NSMenuItem(title:L10n.string("menu.quitShort"),action:#selector(quit),keyEquivalent:"q")
-            }
+            if entry == .quit { menu.addItem(.separator()) }
+            let item=Self.ringMenuItem(for:entry,canRefresh:!fetching && !debugState.isEnabled,
+                                       canToggleLock:preferences.canTogglePositionLock)
             item.target=self;menu.addItem(item)
         }
         activeContextMenu=menu
