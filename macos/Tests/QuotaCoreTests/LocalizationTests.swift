@@ -103,18 +103,17 @@ final class LocalizationTests:XCTestCase {
     }
     func testAddedLanguagesUpdatePickerTextAndDynamicFormatsOnRoundTrip() {
         let cases=[
-            ("ja","設定","高コントラスト","カウントダウン","毎月7日","1時間1分1秒"),
-            ("ko","설정","고대비","카운트다운","매월 7일","1시간 1분 1초"),
-            ("zh-Hant","設定","高對比度","倒數計時","每月 7 日","1時1分1秒")
+            ("ja","設定","高コントラスト","毎月7日","1時間1分1秒"),
+            ("ko","설정","고대비","매월 7일","1시간 1분 1초"),
+            ("zh-Hant","設定","高對比度","每月 7 日","1時1分1秒")
         ]
         let now=Date(timeIntervalSince1970:1_800_000_000)
         let row=QuotaMenuCardRow(text:"",expiryBand:.red,expiresAt:now.addingTimeInterval(3661))
         for _ in 0..<2 {
-            for (code,settings,ticks,countdown,startDay,duration) in cases {
+            for (code,settings,ticks,startDay,duration) in cases {
                 L10n.apply(languageCode:code)
                 XCTAssertEqual(L10n.string("common.settings"),settings)
                 XCTAssertEqual(QuotaTickStyle.highContrast.title,ticks)
-                XCTAssertEqual(QuotaResetStyle.countdown.title,countdown)
                 XCTAssertEqual(L10n.format("api.settings.startDay.option",7),startDay)
                 XCTAssertEqual(row.displayText(at:now),duration)
             }

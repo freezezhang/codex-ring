@@ -18,12 +18,13 @@ final class QuotaPanelSettingsTests:XCTestCase {
         XCTAssertFalse(partial.quotaPanel.showPace)
         XCTAssertEqual(partial.quotaPanel.weeklySchedule,.seven)
         XCTAssertEqual(partial.quotaPanel.tickStyle,.subtle)
-        let legacy=try JSONDecoder().decode(RingPreferences.self,from:Data(#"{"metric":"used","quotaPanel":{"metric":"remaining","showWarningMarkers":true,"showPace":false}}"#.utf8))
+        let legacy=try JSONDecoder().decode(RingPreferences.self,from:Data(#"{"metric":"used","quotaPanel":{"metric":"remaining","showWarningMarkers":true,"showPace":false,"resetStyle":"dateTime"}}"#.utf8))
         XCTAssertEqual(legacy.metric,.used)
         XCTAssertFalse(legacy.quotaPanel.showPace)
         let json=try XCTUnwrap(JSONSerialization.jsonObject(with:JSONEncoder().encode(legacy.quotaPanel)) as? [String:Any])
         XCTAssertNil(json["metric"])
         XCTAssertNil(json["showWarningMarkers"])
+        XCTAssertNil(json["resetStyle"])
     }
     func testAllPanelChoicesPersistAlongsideSharedMetric() {
         let suite="QuotaPanelSettingsTests.\(UUID().uuidString)"
@@ -32,7 +33,7 @@ final class QuotaPanelSettingsTests:XCTestCase {
         let store=PreferencesStore(defaults:isolated)
         var p=RingPreferences();p.metric = .used
         p.quotaPanel.showPace=false
-        p.quotaPanel.weeklySchedule = .five;p.quotaPanel.tickStyle = .highContrast;p.quotaPanel.resetStyle = .dateTime
+        p.quotaPanel.weeklySchedule = .five;p.quotaPanel.tickStyle = .highContrast
         store.save(p)
         XCTAssertEqual(store.load(),p)
         XCTAssertEqual(store.load().metric,.used)
@@ -48,7 +49,7 @@ final class QuotaPanelSettingsTests:XCTestCase {
         XCTAssertEqual(pace,used.pace(at:now))
         XCTAssertEqual(remaining.progressPosition(try XCTUnwrap(pace.markerPercent)),100-pace.expectedUsed)
     }
-    func testVisibilityControlsAreIndependentAndDateFormatIsSelectable() {
+    func testVisibilityControlsAreIndependent() {
         var options=QuotaPanelPreferences()
         options.showPace=false;options.tickStyle = .hidden
         let hidden=row(options)
@@ -56,11 +57,18 @@ final class QuotaPanelSettingsTests:XCTestCase {
         XCTAssertEqual(hidden.progressPercent,80)
         options.showPace=true
         XCTAssertNotNil(row(options).pace(at:now))
-        options.resetStyle = .dateTime
-        let dates=row(options)
-        XCTAssertEqual(dates.resetDescription(at:now),"重置于 "+QuotaDateText.string(now.addingTimeInterval(4*86400)))
-        XCTAssertEqual(dates.resetDescription(at:now.addingTimeInterval(4*86400)),"等待重置")
-        XCTAssertTrue(hidden.resetDescription(at:now).hasSuffix("后重置"))
+    }
+    func testMenuBarSwitchesToClockOnlyInsideLastDay() {
+        let week=row(QuotaPanelPreferences())
+        let end=now.addingTimeInterval(4*86400)
+        let date="重置于 "+QuotaDateText.string(end)
+        XCTAssertEqual(week.resetDescription(at:now),date)
+        XCTAssertEqual(week.resetCountdown(at:now),"4天0时0分0秒 后重置")
+        XCTAssertEqual(week.resetDescription(at:end.addingTimeInterval(-86400)),date)
+        XCTAssertEqual(week.resetDescription(at:end.addingTimeInterval(-86399)),"23时59分59秒 后重置")
+        XCTAssertEqual(week.resetDescription(at:end.addingTimeInterval(-30)),"0时0分30秒 后重置")
+        XCTAssertEqual(week.resetDescription(at:end),"等待重置")
+        XCTAssertEqual(row(QuotaPanelPreferences(),period:.fiveHours).resetDescription(at:now),"4时0分0秒 后重置")
     }
     func testAutomaticAndWorkdayDivisionsDoNotAlterFiveHourDivisions() {
         var options=QuotaPanelPreferences();options.weeklySchedule = .automatic

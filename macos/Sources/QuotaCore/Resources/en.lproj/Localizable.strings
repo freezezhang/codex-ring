@@ -137,8 +137,6 @@
 "tick.hidden" = "Hidden";
 "tick.subtle" = "Subtle";
 "tick.highContrast" = "High contrast";
-"resetStyle.countdown" = "Countdown";
-"resetStyle.dateTime" = "Date & time";
 "theme.system" = "System";
 "theme.light" = "Light";
 "theme.dark" = "Dark";
@@ -292,14 +290,13 @@
 "settings.metric.used" = "Used";
 "settings.metric.hint" = "Used fills clockwise from the top and remaining counterclockwise; the color changes at 70%%, 80%% and 90%% actually used.";
 "settings.theme.picker" = "Theme";
-"settings.panel.section" = "Progress & Reset";
+"settings.panel.section" = "Usage progress";
 "settings.panel.pace" = "Show usage pace";
 "settings.panel.pace.help" = "Shows the red/green pace marker, over/under pace and the expected run-out time.";
 "settings.panel.workDays" = "Workdays per week";
 "settings.panel.workDays.help" = "4, 5 or 6 days count from Monday in the system time zone and drive the weekly pace and run-out forecast. Auto uses the full 7 days without daily ticks. The 5-hour quota isn't affected.";
 "settings.panel.ticks" = "Period tick style";
 "settings.panel.ticks.help" = "Controls the workday ticks of the weekly quota and the hourly ticks of the 5-hour quota. Hiding ticks doesn't stop pace forecasts.";
-"settings.panel.resetStyle" = "Reset time";
 "settings.ring.section" = "Quota & Behavior";
 "settings.ring.fiveHours.missing" = "Your account doesn't provide a 5-hour window.";
 "settings.ring.fiveHours.hint" = "With two rings, the outer ring is weekly and the inner ring is 5-hour; the center number can be chosen separately.";

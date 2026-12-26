@@ -137,8 +137,6 @@
 "tick.hidden" = "숨김";
 "tick.subtle" = "은은하게";
 "tick.highContrast" = "고대비";
-"resetStyle.countdown" = "카운트다운";
-"resetStyle.dateTime" = "날짜 및 시간";
 "theme.system" = "시스템 설정";
 "theme.light" = "라이트";
 "theme.dark" = "다크";
@@ -292,14 +290,13 @@
 "settings.metric.used" = "사용";
 "settings.metric.hint" = "사용량은 위쪽부터 시계 방향, 남은 양은 반시계 방향으로 표시합니다. 실제 사용률이 70%%, 80%%, 90%%일 때 색이 바뀝니다.";
 "settings.theme.picker" = "테마";
-"settings.panel.section" = "진행률 및 초기화";
+"settings.panel.section" = "사용량 현황";
 "settings.panel.pace" = "사용 속도 표시";
 "settings.panel.pace.help" = "빨강/초록 진행률 표시, 초과/여유 및 예상 소진 시간을 표시합니다.";
 "settings.panel.workDays" = "주간 근무일";
 "settings.panel.workDays.help" = "4, 5, 6일은 월요일부터 시스템 시간대로 계산하며 주간 사용 속도와 소진 예측에 사용됩니다. 자동은 7일 전체를 사용하고 일별 눈금을 표시하지 않습니다. 5시간 한도에는 영향을 주지 않습니다.";
 "settings.panel.ticks" = "주기 눈금 스타일";
 "settings.panel.ticks.help" = "주간 근무일 눈금과 5시간 한도의 시간별 눈금을 설정합니다. 눈금을 숨겨도 사용 속도 예측은 계속됩니다.";
-"settings.panel.resetStyle" = "초기화 시간";
 "settings.ring.section" = "한도 및 동작";
 "settings.ring.fiveHours.missing" = "이 계정에는 5시간 한도가 제공되지 않습니다.";
 "settings.ring.fiveHours.hint" = "두 개의 링을 표시할 때 바깥쪽은 주간, 안쪽은 5시간 한도이며 가운데 숫자는 별도로 선택할 수 있습니다.";

@@ -137,8 +137,6 @@
 "tick.hidden" = "隐藏";
 "tick.subtle" = "柔和";
 "tick.highContrast" = "高对比度";
-"resetStyle.countdown" = "倒计时";
-"resetStyle.dateTime" = "日期时间";
 "theme.system" = "跟随系统";
 "theme.light" = "浅色";
 "theme.dark" = "深色";
@@ -292,14 +290,13 @@
 "settings.metric.used" = "已用";
 "settings.metric.hint" = "已用从顶部顺时针，剩余从顶部逆时针；颜色按实际已用比例的70%%、80%%、90%%变化。";
 "settings.theme.picker" = "主题";
-"settings.panel.section" = "进度与重置";
+"settings.panel.section" = "用量进度";
 "settings.panel.pace" = "显示用量节奏";
 "settings.panel.pace.help" = "显示红／绿进度标记、超额／余量和预计耗尽时间。";
 "settings.panel.workDays" = "每周工作日";
 "settings.panel.workDays.help" = "4／5／6天从周一起计算，按系统时区划分；用于本周节奏和耗尽预测。自动按完整7天计算，不显示每日刻度。5小时额度不受影响。";
 "settings.panel.ticks" = "周期刻度外观";
 "settings.panel.ticks.help" = "控制每周工作日及5小时额度的小时刻度。隐藏刻度不会停止节奏预测。";
-"settings.panel.resetStyle" = "重置时间";
 "settings.ring.section" = "额度与行为";
 "settings.ring.fiveHours.missing" = "账户未提供5小时窗口。";
 "settings.ring.fiveHours.hint" = "双圈时外圈本周、内圈5小时；中心数字可单独选择。";

@@ -15,22 +15,16 @@ public enum QuotaTickStyle:String,Codable,CaseIterable {
         }
     }
 }
-public enum QuotaResetStyle:String,Codable,CaseIterable {
-    case countdown,dateTime
-    public var title:String { self == .countdown ? L10n.string("resetStyle.countdown"):L10n.string("resetStyle.dateTime") }
-}
 public struct QuotaPanelPreferences:Codable,Equatable {
     public var showPace=true
     public var weeklySchedule:WeeklyPaceSchedule = .seven
     public var tickStyle:QuotaTickStyle = .subtle
-    public var resetStyle:QuotaResetStyle = .countdown
     public init() {}
-    private enum CodingKeys:String,CodingKey { case showPace,weeklySchedule,tickStyle,resetStyle }
+    private enum CodingKeys:String,CodingKey { case showPace,weeklySchedule,tickStyle }
     public init(from decoder:Decoder) throws {
         let c=try decoder.container(keyedBy:CodingKeys.self)
         showPace=(try? c.decode(Bool.self,forKey:.showPace)) ?? true
         weeklySchedule=(try? c.decode(WeeklyPaceSchedule.self,forKey:.weeklySchedule)) ?? .seven
         tickStyle=(try? c.decode(QuotaTickStyle.self,forKey:.tickStyle)) ?? .subtle
-        resetStyle=(try? c.decode(QuotaResetStyle.self,forKey:.resetStyle)) ?? .countdown
     }
 }

@@ -23,14 +23,12 @@ final class RingHoverTip {
     var isVisible:Bool { panel.isVisible }
     func show(text:String,beside owner:NSWindow) {
         guard !text.isEmpty,owner.isVisible,owner.isOnActiveSpace else { hide();return }
+        if panel.isVisible && label.stringValue==text { return }
         panel.title=L10n.string("hover.windowTitle")
         let screen=owner.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? owner.frame
         let paragraph=NSMutableParagraphStyle();paragraph.lineSpacing=4
-        let styled=NSMutableAttributedString(string:text,attributes:[.font:NSFont.systemFont(ofSize:12),.foregroundColor:NSColor.labelColor,.paragraphStyle:paragraph])
-        let datePattern=try! NSRegularExpression(pattern:#"\d{4}[.-]\d{2}[.-]\d{2} \d{2}:\d{2}"#)
-        for match in datePattern.matches(in:text,range:NSRange(location:0,length:(text as NSString).length)) {
-            styled.addAttribute(.font,value:NSFont.monospacedSystemFont(ofSize:12,weight:.regular),range:match.range)
-        }
+        let styled=NSAttributedString(string:text,attributes:[.font:NSFont.monospacedDigitSystemFont(ofSize:12,weight:.regular),
+            .foregroundColor:NSColor.labelColor,.paragraphStyle:paragraph])
         let natural=styled.boundingRect(with:NSSize(width:1000,height:CGFloat.greatestFiniteMagnitude),options:[.usesLineFragmentOrigin,.usesFontLeading])
         let width=min(max(120,ceil(natural.width)+26),min(360,max(120,screen.width-24)))
         let measured=styled.boundingRect(with:NSSize(width:width-24,height:CGFloat.greatestFiniteMagnitude),options:[.usesLineFragmentOrigin,.usesFontLeading])
@@ -43,7 +41,7 @@ final class RingHoverTip {
         label.attributedStringValue=styled
         panel.setFrame(NSRect(x:x,y:y,width:width,height:height),display:false)
         label.frame=NSRect(x:12,y:12,width:width-24,height:height-24)
-        panel.orderFrontRegardless()
+        if !panel.isVisible { panel.orderFrontRegardless() }
     }
     func hide() { panel.orderOut(nil) }
 }

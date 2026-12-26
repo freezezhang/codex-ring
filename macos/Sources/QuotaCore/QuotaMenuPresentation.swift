@@ -1,5 +1,29 @@
 import Foundation
 
+enum QuotaResetText {
+    // Cards and the menu bar use all three units during the last day.
+    static func clock(_ interval:TimeInterval)->String {
+        let seconds=Int(ceil(interval))
+        return [L10n.format("duration.hours",seconds/3600),L10n.format("duration.minutes",(seconds%3600)/60),
+                L10n.format("duration.seconds",seconds%60)].joined(separator:L10n.string("duration.separator"))
+    }
+
+    static func countdown(until deadline:Date?,at now:Date,fullClock:Bool=false)->String {
+        guard let deadline else { return L10n.string("reset.timeMissing") }
+        let interval=deadline.timeIntervalSince(now)
+        guard interval.isFinite else { return L10n.string("reset.timeMissing") }
+        guard interval>0 else { return L10n.string("reset.waiting") }
+        if fullClock { return L10n.format("reset.countdown",clock(interval)) }
+        let seconds=Int64(min(ceil(interval),315_576_000_000))
+        var parts:[String]=[]
+        if seconds>=86400 { parts.append(L10n.format("duration.days",seconds/86400)) }
+        if seconds>=3600 { parts.append(L10n.format("duration.hours",(seconds%86400)/3600)) }
+        if seconds>=60 { parts.append(L10n.format("duration.minutes",(seconds%3600)/60)) }
+        parts.append(L10n.format("duration.seconds",seconds%60))
+        return L10n.format("reset.countdown",parts.joined(separator:L10n.string("duration.separator")))
+    }
+}
+
 public struct QuotaMenuCardRow:Equatable {
     public let text:String
     public let expiryBand:ResetCardExpiryBand
@@ -13,9 +37,7 @@ public struct QuotaMenuCardRow:Equatable {
         guard remaining.isFinite else { return text }
         guard remaining>0 else { return L10n.string("cards.expired") }
         guard expiryBand(at:now) == .red else { return text }
-        let seconds=Int(ceil(remaining))
-        return [L10n.format("duration.hours",seconds/3600),L10n.format("duration.minutes",(seconds%3600)/60),
-                L10n.format("duration.seconds",seconds%60)].joined(separator:L10n.string("duration.separator"))
+        return QuotaResetText.clock(remaining)
     }
 }
 
@@ -44,22 +66,13 @@ public struct QuotaMenuRow:Equatable,Identifiable {
         panel.tickStyle == .hidden ? []:QuotaPace.divisions(for:period,workDays:panel.weeklySchedule.workDays).map(progressPosition).sorted()
     }
     public func resetDescription(at now:Date)->String {
-        guard panel.resetStyle == .dateTime else { return resetCountdown(at:now) }
-        guard let resetsAt,resetsAt.timeIntervalSince1970.isFinite else { return L10n.string("reset.timeMissing") }
-        return resetsAt>now ? L10n.format("reset.at",resetText):L10n.string("reset.waiting")
+        if let resetsAt,resetsAt.timeIntervalSince1970.isFinite,resetsAt.timeIntervalSince(now)>=86400 {
+            return L10n.format("reset.at",resetText)
+        }
+        return QuotaResetText.countdown(until:resetsAt,at:now,fullClock:true)
     }
     public func resetCountdown(at now:Date)->String {
-        guard let resetsAt else { return L10n.string("reset.timeMissing") }
-        let interval=resetsAt.timeIntervalSince(now)
-        guard interval.isFinite else { return L10n.string("reset.timeMissing") }
-        guard interval>0 else { return L10n.string("reset.waiting") }
-        let seconds=Int64(min(ceil(interval),315_576_000_000))
-        var parts:[String]=[]
-        if seconds>=86400 { parts.append(L10n.format("duration.days",seconds/86400)) }
-        if seconds>=3600 { parts.append(L10n.format("duration.hours",(seconds%86400)/3600)) }
-        if seconds>=60 { parts.append(L10n.format("duration.minutes",(seconds%3600)/60)) }
-        parts.append(L10n.format("duration.seconds",seconds%60))
-        return L10n.format("reset.countdown",parts.joined(separator:L10n.string("duration.separator")))
+        QuotaResetText.countdown(until:resetsAt,at:now)
     }
     public var band:UsageBand? { used.map(UsageBand.init(used:)) }
 }

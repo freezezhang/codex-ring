@@ -3,7 +3,13 @@ import Foundation
 /// Detailed accessibility text and the compact hover card.
 public struct QuotaDetailsPresentation {
     public let tooltip:String
-    public let hoverCardText:String
+    private let hoverLines:[(text:String,reset:Date?)]
+    public func hoverCardText(at now:Date)->String {
+        hoverLines.map { line in
+            guard let deadline=line.reset else { return line.text }
+            return line.text+" · "+QuotaResetText.countdown(until:deadline,at:now)
+        }.joined(separator:"\n")
+    }
     public let resetLines:[String]
     public let cardLines:[String]
     public let metadataNotice:String?
@@ -54,13 +60,23 @@ public struct QuotaDetailsPresentation {
         let offline=snapshot.failure == .offline
         tooltip=(offline ? [L10n.string("status.offline"),refresh]:sections).joined(separator:"\n\n")
         let usagePool=snapshot.selectedPoolID(preferences.bucketID)
-        let quotaItems=periods.map { period -> String in
-            let item=RingPresentation(display:snapshot.display(selectedID:usagePool,period:period,now:now),metric:preferences.metric)
-            return item.value == nil ? L10n.format("hover.periodStatus",period.shortName,item.display.subtitle)
-                : period.value(preferences.metric.value(item.text))
+        if offline {
+            hoverLines=[(L10n.string("status.offline"),nil)]
+        } else {
+            var lines:[(text:String,reset:Date?)]=[]
+            if snapshot.source == .debug { lines.append((L10n.string("status.debug"),nil)) }
+            for period in periods {
+                let item=RingPresentation(display:snapshot.display(selectedID:usagePool,period:period,now:now),metric:preferences.metric)
+                if item.value == nil {
+                    lines.append((L10n.format("hover.periodStatus",period.shortName,item.display.subtitle),nil))
+                } else {
+                    let value=period.value(preferences.metric.value(item.text))
+                    if let deadline=resetDate(period) { lines.append((value,deadline)) }
+                    else { lines.append((value+" · "+L10n.string("reset.timeMissing"),nil)) }
+                }
+            }
+            hoverLines=lines
         }
-        hoverCardText=offline ? L10n.string("status.offline")
-            : ((snapshot.source == .debug ? [L10n.string("status.debug")]:[])+quotaItems).joined(separator:"\n")
         var cardTexts:[String]=[]
         if let cards=metadata.resetCards {
             let available=cards.details?.filter(\.available) ?? []

@@ -373,7 +373,8 @@ private struct QuotaMenuView:View {
         let pace=row.pace(at:now)
         let value=Text(row.title+" "+row.progressText).font(.system(size:13,weight:.semibold))
             .monospacedDigit().lineLimit(1).fixedSize(horizontal:true,vertical:false)
-        let reset=Text(row.resetDescription(at:now)).font(.system(size:11)).foregroundStyle(.secondary)
+        let reset=Text(showsFullPanel ? row.resetDescription(at:now):row.resetCountdown(at:now))
+            .font(.system(size:11)).foregroundStyle(.secondary)
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
         return VStack(alignment:.leading,spacing:showsFullPanel ? 10:8) {
             if showsFullPanel {

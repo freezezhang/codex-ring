@@ -283,9 +283,6 @@ private struct RingSettingsView:View {
                 ForEach(QuotaTickStyle.allCases,id:\.rawValue) { Text($0.title).tag($0) }
             }.pickerStyle(.menu).id("tick-style."+L10n.language.code)
                 .help(L10n.string("settings.panel.ticks.help"))
-            Picker(L10n.string("settings.panel.resetStyle"),selection:$model.preferences.quotaPanel.resetStyle) {
-                ForEach(QuotaResetStyle.allCases,id:\.rawValue) { Text($0.title).tag($0) }
-            }.pickerStyle(.segmented).id("reset-style."+L10n.language.code)
         }
     }
     private var ringSection:some View {

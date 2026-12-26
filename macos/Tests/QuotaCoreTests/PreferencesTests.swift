@@ -60,7 +60,7 @@ final class PreferencesTests: XCTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with:data) as? [String:Any])
         XCTAssertEqual(Set(json.keys), Set(["alerts","resetConfetti","automaticCenter","metric","size","autoHide","animations","positionLocked","ringHidden","followCodex","hideRingWithoutCodex","overlayCodexUsage","showMenuBar","showMenuBarQuota","showWeek","showFiveHours","centerPeriod","refreshInterval","theme","quotaPanel"]))
         let panel=try XCTUnwrap(json["quotaPanel"] as? [String:Any])
-        XCTAssertEqual(Set(panel.keys),Set(["showPace","weeklySchedule","tickStyle","resetStyle"]))
+        XCTAssertEqual(Set(panel.keys),Set(["showPace","weeklySchedule","tickStyle"]))
     }
     func testSmallSizesRemainRecoverableAtEveryEdge() {
         let screen = CGRect(x: 2560, y: 100, width: 1920, height: 980)

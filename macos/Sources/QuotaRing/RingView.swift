@@ -17,9 +17,12 @@ final class RingView:NSView {
     }
     var constrainDragOrigin:((NSPoint)->NSPoint)?
     private var tracking:NSTrackingArea?
-    var hoverDetails="" { didSet {
-        if hoverDetails != oldValue,hoverTip?.isVisible == true,let window { hoverTip?.show(text:hoverDetails,beside:window) }
-    } }
+    var hoverText:(Date)->String = { _ in "" } {
+        didSet {
+            if hoverTip?.isVisible == true,let window { hoverTip?.show(text:hoverDetails,beside:window) }
+        }
+    }
+    var hoverDetails:String { hoverText(Date()) }
     private var hoverTip:RingHoverTip?
     private var hoverWork:DispatchWorkItem?
     func dismissHover() { hoverWork?.cancel();hoverWork=nil;hoverTip?.hide() }
@@ -40,12 +43,17 @@ final class RingView:NSView {
     }
     override func mouseEntered(with event:NSEvent) {
         onEnter?();dismissHover()
+        scheduleHover(after:0.35)
+    }
+    private func scheduleHover(after delay:TimeInterval) {
         let work=DispatchWorkItem { [weak self] in
-            guard let self,let window=self.window,window.isVisible,window.isOnActiveSpace else { return }
+            guard let self else { return }
+            guard let window=self.window,window.isVisible,window.isOnActiveSpace else { self.dismissHover();return }
             if self.hoverTip == nil { self.hoverTip=RingHoverTip() }
             self.hoverTip?.show(text:self.hoverDetails,beside:window)
+            if self.hoverTip?.isVisible == true { self.scheduleHover(after:1) }
         }
-        hoverWork=work;DispatchQueue.main.asyncAfter(deadline:.now()+0.35,execute:work)
+        hoverWork=work;DispatchQueue.main.asyncAfter(deadline:.now()+delay,execute:work)
     }
     override func mouseExited(with event:NSEvent) { dismissHover();onExit?() }
     override func mouseDown(with event:NSEvent) {

@@ -13,7 +13,7 @@ namespace CodexRing;
 sealed class Preferences
 {
     public const string Key = @"Software\CodexRing";
-    public bool Used, Locked, Follow, HideMissing, Overlay, Login, Absolute, Alerts, Confetti, Updates, Install;
+    public bool Used, Locked, Follow, HideMissing, Overlay, Login, Alerts, Confetti, Updates, Install;
     public bool Ring = true, Tray = true, Number = true, Week = true, Hours, AutoHide = true,
         Motion = true, Pace = true, Low = true, Restored = true, Prediction = true, Expiry = true;
     public int Size = 64, Center, Minutes = 1, Theme, Days = 7, Ticks = 1, Lead = 60, CardLead = 3;

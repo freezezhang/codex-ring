@@ -21,6 +21,7 @@ final class QuotaMenuTests:XCTestCase {
         let snapshot=QuotaSnapshot(source:.official,fetchedAt:now,quotas:[WeeklyQuota(id:"codex/secondary",label:"Codex",remaining:50,resetsAt:nil)])
         let row=try XCTUnwrap(data(snapshot,support:false).rows.first)
         XCTAssertEqual(row.resetCountdown(at:now),"重置时间未提供")
+        XCTAssertEqual(row.resetDescription(at:now),"重置时间未提供")
     }
     func testDebugCountdownKeepsFallbackDeadlineAcrossRedrawsAndPrefersRealReset() throws {
         let state=QuotaDebugState(isEnabled:true)

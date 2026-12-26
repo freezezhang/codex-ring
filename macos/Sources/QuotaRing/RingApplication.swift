@@ -585,7 +585,12 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         }
         if model.diagnostics { accessibilityHelp += "\n" + diagnostics }
         if overlayActive && overlayControlMissing { accessibilityHelp += "\n"+overlayMissingMessage }
-        ring.hoverDetails=information.hoverCardText + (preferences.automaticCenter && composition.inner != nil ? "\n"+L10n.format("ring.hover.center",composition.centerPeriod.shortName):"") + (overlayActive && overlayControlMissing ? "\n"+overlayMissingMessage:"")
+        var hoverSuffix=""
+        if preferences.automaticCenter && composition.inner != nil {
+            hoverSuffix+="\n"+L10n.format("ring.hover.center",composition.centerPeriod.shortName)
+        }
+        if overlayActive && overlayControlMissing { hoverSuffix+="\n"+overlayMissingMessage }
+        ring.hoverText={ [hoverSuffix] now in information.hoverCardText(at:now)+hoverSuffix }
         ring.setAccessibilityHelp(accessibilityHelp)
         panel.title = "CodexRing"
         model.update(\.snapshot,visible);model.update(\.source,visible.source);model.update(\.isRefreshing,fetching)

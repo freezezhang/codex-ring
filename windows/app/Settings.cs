@@ -277,7 +277,6 @@ sealed partial class RingWindow
                 Pick("settings.panel.workDays",[L("schedule.automatic"),..Enumerable.Range(4,4).Select(v => L("schedule.days",v))],
                     p.Days == 0 ? 0 : p.Days-3, i => p.Days = i == 0 ? 0 : i+3);
                 Pick("settings.panel.ticks",[L("tick.hidden"),L("tick.subtle"),L("tick.highContrast")],p.Ticks,i => p.Ticks = i);
-                Pick("settings.panel.resetStyle",[L("resetStyle.countdown"),L("resetStyle.dateTime")],p.Absolute ? 1 : 0,i => p.Absolute = i == 1);
                 break;
             case 4: ApiPage(); break;
             case 5:

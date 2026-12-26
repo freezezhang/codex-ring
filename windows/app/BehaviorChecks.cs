@@ -311,22 +311,24 @@ sealed partial class RingWindow
 
     void CheckPanelResetTimes()
     {
-        var original = (testTime,p.Absolute);
+        var original = testTime;
+        Check(Preferences.Decode("""{"Absolute":true,"Size":56}""").Size==56,"Ignore old reset option");
         p.Theme=2;
         SetTheme();
         var end=Slots.Single().Reset!.Value;
-        foreach (bool absolute in new[]{false,true})
         foreach (var source in new Window?[]{null,this})
         {
-            p.Absolute=absolute;
-            testTime=original.testTime;
+            testTime=original;
+            string hint=L("reset.countdown",Duration(end-Now));
+            Check(HoverText().Contains(hint) && RingDescription(Slots,FocusRow).Contains(hint),
+                "Always count down in ring tooltip and description");
             dismissed=default;
             TogglePanel(source);
             var expected = source==null ? L("reset.at",Beijing(end)) : L("reset.countdown",Duration(end-Now));
             var text=Descendants<TextBlock>(details!).Single(t=>t.Text==expected);
             var color=text.Foreground;
             Check(color.ToString()==PanelSecondary.ToString(),"Natural reset neutral color");
-            if (absolute && compact) SavePreview((FrameworkElement)panel!.Content,"ring-countdown",2);
+            if (compact) SavePreview((FrameworkElement)panel!.Content,"ring-countdown",2);
             void At(TimeSpan left,string value)
             {
                 testTime=end-left;
@@ -337,12 +339,12 @@ sealed partial class RingWindow
             At(day,compact ? L("reset.countdown",Duration(day)) : L("reset.at",Beijing(end)));
             var shortTime=day-TimeSpan.FromSeconds(1);
             At(shortTime,L("reset.countdown",Duration(shortTime,true)));
-            if (!absolute && !compact) SavePreview((FrameworkElement)panel!.Content,"tray-countdown",2);
+            if (!compact) SavePreview((FrameworkElement)panel!.Content,"tray-countdown",2);
             At(TimeSpan.FromSeconds(30),L("reset.countdown",Duration(TimeSpan.FromSeconds(30),!compact)));
             At(TimeSpan.Zero,L("reset.waiting"));
             panel!.Close();
         }
-        (testTime,p.Absolute)=original;
+        testTime=original;
         dismissed=default;
     }
 

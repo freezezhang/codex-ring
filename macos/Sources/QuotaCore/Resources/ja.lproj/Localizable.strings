@@ -137,8 +137,6 @@
 "tick.hidden" = "非表示";
 "tick.subtle" = "控えめ";
 "tick.highContrast" = "高コントラスト";
-"resetStyle.countdown" = "カウントダウン";
-"resetStyle.dateTime" = "日時";
 "theme.system" = "システムに従う";
 "theme.light" = "ライト";
 "theme.dark" = "ダーク";
@@ -292,14 +290,13 @@
 "settings.metric.used" = "使用済み";
 "settings.metric.hint" = "使用済みは上から時計回り、残りは上から反時計回りです。実際の使用率が70%%、80%%、90%%で色が変わります。";
 "settings.theme.picker" = "テーマ";
-"settings.panel.section" = "使用状況とリセット";
+"settings.panel.section" = "使用状況";
 "settings.panel.pace" = "使用ペースを表示";
 "settings.panel.pace.help" = "赤／緑のマーカー、超過／余裕、使い切るまでの予測時間を表示します。";
 "settings.panel.workDays" = "週の営業日数";
 "settings.panel.workDays.help" = "4・5・6日は月曜始まりでシステムの時間帯を使い、週間ペースと使い切る時刻を予測します。自動は7日全体で計算し、日ごとの目盛りを表示しません。5時間枠には影響しません。";
 "settings.panel.ticks" = "期間の目盛り";
 "settings.panel.ticks.help" = "週間枠の営業日と5時間枠の時間ごとの目盛りを設定します。非表示にしても使用ペースの予測は続きます。";
-"settings.panel.resetStyle" = "リセット時刻";
 "settings.ring.section" = "使用枠と動作";
 "settings.ring.fiveHours.missing" = "このアカウントは5時間枠を提供していません。";
 "settings.ring.fiveHours.hint" = "二重リングでは外側が週間、内側が5時間です。中央の数字は個別に選べます。";

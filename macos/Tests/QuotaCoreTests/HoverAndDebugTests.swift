@@ -21,6 +21,16 @@ final class HoverAndDebugTests:XCTestCase {
         p.showWeek=false;p.showFiveHours=true
         XCTAssertTrue(details(live(),preferences:p).tooltip.contains("5小时：已用80.5%"))
     }
+    func testRingHoverCountsDownBothDeadlinesWithoutRefreshingTheSnapshot() {
+        let information=details(live())
+        let initial=information.hoverCardText(at:now)
+        XCTAssertTrue(initial.contains("1天0时0分0秒 后重置"))
+        XCTAssertTrue(initial.contains("1时0分0秒 后重置"))
+        let next=information.hoverCardText(at:now.addingTimeInterval(1))
+        XCTAssertTrue(next.contains("23时59分59秒 后重置"))
+        XCTAssertTrue(next.contains("59分59秒 后重置"))
+        XCTAssertTrue(information.hoverCardText(at:now.addingTimeInterval(3600)).contains("等待重置"))
+    }
     func testDualRingHoverHasBothValuesAndSeparateResetTimes() {
         var p=RingPreferences();p.showFiveHours=true
         let information=details(live(),preferences:p,lastRefresh:now)
