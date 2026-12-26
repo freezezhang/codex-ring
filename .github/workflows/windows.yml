@@ -18,4 +18,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: ./windows/test.ps1
-      - run: ./windows/build.ps1
+      - name: Package a local unsigned x64 preview
+        run: ./windows/package.ps1
+      - name: Verify isolated upgrades and rollback
+        run: ./windows/test-upgrade.ps1
