@@ -27,9 +27,11 @@ static class FakeServer
         var request = Next(account ? "account/read" : "account/rateLimits/read");
         if (account && request["params"]?["refreshToken"]?.GetValue<bool>() != false)
             throw new InvalidDataException("Unexpected refresh");
-        if (scenario == "account-stall") { await Task.Delay(30000); return; }
+        if (scenario is "account-stall" or "stall") { await Task.Delay(30000); return; }
         Console.WriteLine(scenario switch {
             "account" => """{"id":2,"result":{"account":{"type":"chatgpt","planType":"plus"}}}""",
+            "invalid" => "[]",
+            "signed-out" => """{"id":2,"error":{"code":401}}""",
             "account-error" => """{"id":2,"error":{"message":"fixture"}}""",
             "request" => """{"id":91,"method":"account/chatgptAuthTokens/refresh"}""",
             _ => """{"id":2,"result":{"rateLimits":{"primary":{"windowDurationMins":10080,"usedPercent":23}}}}"""
@@ -39,6 +41,11 @@ static class FakeServer
 
     public static async Task Test(Action<string,bool> expect)
     {
+        const string desktop = @"C:\fixture\app\resources\codex.exe", cli = @"D:\bin\codex.exe", custom = @"E:\custom.exe";
+        string Locate(string file) => AppServer.Locate(custom, [@"C:\fixture"], "relative;\"D:\\bin\"", s => s == file);
+        expect("F07 desktop, CLI and override", Locate(desktop)==desktop && Locate(cli)==cli && Locate(custom)==custom);
+        try { Locate("missing"); expect("F07 missing",false); } catch (FileNotFoundException) { }
+        int pid = 0;
         Task<Snapshot> Run(string scenario,CancellationToken token = default)
         {
             var info = AppServer.StartInfo(Environment.ProcessPath!);
@@ -48,7 +55,8 @@ static class FakeServer
             if (Path.GetFileNameWithoutExtension(info.FileName).Equals("dotnet",StringComparison.OrdinalIgnoreCase))
                 info.Arguments = $"\"{typeof(FakeServer).Assembly.Location}\" " + info.Arguments;
             info.Arguments += " " + scenario;
-            return AppServer.Read(info,scenario.StartsWith("account",StringComparison.Ordinal),token);
+            return AppServer.Read(info,scenario.StartsWith("account",StringComparison.Ordinal),token,
+                scenario=="stall" ? TimeSpan.FromMilliseconds(450) : null,id => pid = id);
         }
         const string marker = "CODEXRING_TEST_SENTINEL";
         string? original = Environment.GetEnvironmentVariable(marker);
@@ -56,6 +64,15 @@ static class FakeServer
         using var stop = new CancellationTokenSource();
         try
         {
+            try { await Run("signed-out"); expect("F04 login",false); } catch (UnauthorizedAccessException) { }
+            try { await Run("invalid"); expect("F04 invalid result",false); } catch (InvalidDataException) { }
+            try { await Run("stall"); expect("F07 timeout",false); } catch (OperationCanceledException) { }
+            try
+            {
+                using var child = System.Diagnostics.Process.GetProcessById(pid);
+                expect("F07 child exited",child.HasExited);
+            }
+            catch (ArgumentException) { }
             var stalled = Run("account-stall",stop.Token);
             var quota = await Run("quota").WaitAsync(TimeSpan.FromSeconds(6));
             expect("F05 quota before stalled account",!stalled.IsCompleted && quota.Select("") is [{ Used:23 }]);

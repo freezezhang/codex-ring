@@ -102,6 +102,10 @@ sealed partial class RingWindow
                 if (hit.Success) strings[hit.Groups[1].Value] = Regex.Unescape(hit.Groups[2].Value);
             }
         }
+        strings["signedOut"] = code switch {
+            "zh-Hans" => "请先登录 Codex", "zh-Hant" => "請先登入 Codex", "ja" => "Codex にログインしてください",
+            "ko" => "Codex에 로그인하세요", _ => "Sign in to Codex"
+        };
         strings["organization"] = code switch {
             "zh-Hans" => "整个组织", "zh-Hant" => "整個組織", "ja" => "組織全体", "ko" => "전체 조직", _ => "Organization"
         };

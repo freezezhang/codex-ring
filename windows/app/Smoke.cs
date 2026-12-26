@@ -66,6 +66,7 @@ sealed partial class RingWindow
             CheckQuotaPresentation();
             SavePreview(face,"ring");
             CheckTray();
+            await CheckQueries();
             CheckTime();
             CheckIdentity();
             Settings();
@@ -304,6 +305,7 @@ sealed partial class RingWindow
         data = saved;
         if (All[1].Reset != data.Select("")[1].Reset) throw new InvalidOperationException("Real debug deadline");
         SetDebug(false);
+        status = "status.available";
         Apply();
     }
 

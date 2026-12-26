@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -11,11 +12,11 @@ namespace CodexRing;
 
 public static class AppServer
 {
-    static string Locate()
-    {
-        var custom = Environment.GetEnvironmentVariable("CODEXRING_CODEX_EXE");
-        if (custom != null && Path.IsPathFullyQualified(custom) && File.Exists(custom)) return custom;
+    static string Locate() => Locate(Environment.GetEnvironmentVariable("CODEXRING_CODEX_EXE"),
+        DesktopRoots(),Environment.GetEnvironmentVariable("PATH") ?? "",File.Exists);
 
+    static IEnumerable<string> DesktopRoots()
+    {
         // App package registrations are per user and contain the versioned installation path.
         using var packages = Registry.CurrentUser.OpenSubKey(
             @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages");
@@ -24,18 +25,25 @@ public static class AppServer
             if (!id.StartsWith("OpenAI.Codex_", StringComparison.OrdinalIgnoreCase)
                 || !id.EndsWith("__2p2nqsd0c76g0", StringComparison.OrdinalIgnoreCase)) continue;
             using var package = packages!.OpenSubKey(id);
-            if (package?.GetValue("PackageRootFolder") is string root)
-            {
-                var path = Path.Combine(root, "app", "resources", "codex.exe");
-                if (File.Exists(path)) return path;
-            }
+            if (package?.GetValue("PackageRootFolder") is string root) yield return root;
         }
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
+    }
+
+    internal static string Locate(string? custom, IEnumerable<string> roots, string pathValue, Func<string,bool> exists)
+    {
+        if (custom != null && Path.IsPathFullyQualified(custom) && exists(custom)) return custom;
+        foreach (var root in roots)
+        {
+            if (!Path.IsPathFullyQualified(root)) continue;
+            var bundled = Path.Combine(root,"app","resources","codex.exe");
+            if (exists(bundled)) return bundled;
+        }
+        foreach (var dir in pathValue.Split(';'))
         {
             var folder = dir.Trim('"');
             if (!Path.IsPathFullyQualified(folder)) continue;
             var path = Path.Combine(folder, "codex.exe");
-            if (File.Exists(path)) return path;
+            if (exists(path)) return path;
         }
         throw new FileNotFoundException();
     }
@@ -60,10 +68,11 @@ public static class AppServer
     public static Task<Snapshot> Fetch(CancellationToken stop) => Read(StartInfo(Locate()),false,stop);
     public static Task<Snapshot> FetchAccount(CancellationToken stop) => Read(StartInfo(Locate()),true,stop);
 
-    internal static async Task<Snapshot> Read(ProcessStartInfo launch, bool accountOnly, CancellationToken stop)
+    internal static async Task<Snapshot> Read(ProcessStartInfo launch, bool accountOnly, CancellationToken stop,
+        TimeSpan? timeout = null, Action<int>? onStart = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        deadline.CancelAfter(TimeSpan.FromSeconds(accountOnly ? 12 : 18));
+        deadline.CancelAfter(timeout ?? TimeSpan.FromSeconds(accountOnly ? 12 : 18));
         var token = deadline.Token;
         using var process = new Process { StartInfo = launch };
         token.ThrowIfCancellationRequested();
@@ -77,19 +86,29 @@ public static class AppServer
         using var cancel = token.Register(Terminate);
         try
         {
+            onStart?.Invoke(process.Id);
             _ = process.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
             async Task<JsonNode?> Receive(int id)
             {
                 while (await process.StandardOutput.ReadLineAsync(token) is string line)
                 {
-                    var message = JsonNode.Parse(line);
+                    var message = JsonNode.Parse(line) as JsonObject ?? throw new InvalidDataException();
                     if (message?["method"] != null)
                     {
                         if (message["id"] != null || message["method"]?.ToString() == "account/chatgptAuthTokens/refresh") throw new InvalidDataException();
                         continue;
                     }
                     if (message?["id"]?.ToString() != id.ToString()) continue;
-                    if (message["error"] != null) throw new InvalidOperationException("Request unavailable");
+                    if (message["error"] is {} error)
+                    {
+                        var reason = error is JsonObject ? error["message"]?.ToString() ?? "" : "";
+                        if (error is JsonObject && error["code"]?.ToString() == "401" ||
+                            reason.Contains("not logged in",StringComparison.OrdinalIgnoreCase) ||
+                            reason.Contains("login required",StringComparison.OrdinalIgnoreCase) ||
+                            reason.Contains("authentication required",StringComparison.OrdinalIgnoreCase))
+                            throw new UnauthorizedAccessException("Codex sign-in required");
+                        throw new InvalidOperationException("Request unavailable");
+                    }
                     return message["result"] as JsonObject ?? throw new InvalidDataException();
                 }
                 throw new EndOfStreamException();
@@ -110,7 +129,7 @@ public static class AppServer
         {
             try { process.StandardInput.Close(); }
             catch (IOException) { }
-            if (!process.WaitForExit(500)) Terminate();
+            if (!process.WaitForExit(500)) { Terminate(); process.WaitForExit(1000); }
         }
     }
 }

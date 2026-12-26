@@ -35,7 +35,10 @@ sealed partial class RingWindow : Window
     bool identityKnown;
     readonly Connectivity network = new();
     CancellationTokenSource? query;
-    DateTimeOffset Now => DateTimeOffset.Now;
+    DateTimeOffset? testTime;
+    DateTimeOffset Now => testTime ?? DateTimeOffset.Now;
+    Func<CancellationToken,Task<Snapshot>>? testFetch;
+    CancellationTokenSource? identityQuery;
     bool HasHours => debug || quota.HasHours(data,p.Pool);
     bool Stale => !debug && QuotaState.Stale(received,Now);
     bool Invalid => !debug && (network.Offline || Stale || status != "status.available");
@@ -239,10 +242,17 @@ sealed partial class RingWindow : Window
     {
         if (debug == value) return;
         CancelQuota();
+        identityQuery?.Cancel();
+        identityRead = null;
         reminders.Reset();
         debug = value;
         debugReset = Now.AddHours(1);
-        if (!value) _ = Refresh();
+        if (!value)
+        {
+            status = network.Offline ? "status.offline" : "status.loading";
+            if (!network.Offline) _ = Refresh();
+        }
+        Present();
     }
 
     (bool stale, int mask, int? center) presented;
@@ -291,6 +301,7 @@ sealed partial class RingWindow : Window
     async Task ReadIdentity()
     {
         using var scope = CancellationTokenSource.CreateLinkedTokenSource(stop.Token,network.Token);
+        identityQuery = scope;
         Snapshot result;
         try { result = await Task.Run(() => AppServer.FetchAccount(scope.Token)); }
         catch (Exception)
@@ -298,7 +309,8 @@ sealed partial class RingWindow : Window
             if (!scope.IsCancellationRequested) identityDue = Now.AddMinutes(5);
             return; // A transport failure is not a sign-out.
         }
-        if (scope.IsCancellationRequested) return;
+        finally { if (identityQuery == scope) identityQuery = null; }
+        if (scope.IsCancellationRequested || debug) return;
         identityDue = Now.AddMinutes(5);
         ApplyIdentity(result);
     }
@@ -324,7 +336,7 @@ sealed partial class RingWindow : Window
 
     async Task Refresh()
     {
-        if (busy || debug || smoke || network.Offline || stop.IsCancellationRequested) return;
+        if (busy || debug || (smoke && testFetch == null) || network.Offline || stop.IsCancellationRequested) return;
         using var source = CancellationTokenSource.CreateLinkedTokenSource(stop.Token,network.Token);
         var account = RefreshIdentity();
         query = source;
@@ -333,7 +345,8 @@ sealed partial class RingWindow : Window
         UpdateStatus();
         string failure = "status.unavailable";
         Snapshot? result = null;
-        try { result = await Task.Run(() => AppServer.Fetch(source.Token)); }
+        try { result = testFetch == null ? await Task.Run(() => AppServer.Fetch(source.Token)) : await testFetch(source.Token); }
+        catch (UnauthorizedAccessException) { failure = "signedOut"; }
         catch (FileNotFoundException) { failure = "status.missingCLI"; }
         catch (OperationCanceledException) { failure = "status.timeout"; }
         catch (System.Text.Json.JsonException) { failure = "status.protocolError"; }
