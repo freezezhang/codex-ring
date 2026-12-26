@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,31 +27,36 @@ sealed partial class RingWindow : Window
     double week = 38, hours = 77;
     Snapshot data = Snapshot.Empty;
     string status = "status.loading";
-    DateTimeOffset last, next, retry = DateTimeOffset.MaxValue;
-    DateTimeOffset? triggered;
-    static DateTimeOffset Now => DateTimeOffset.Now;
-    Quota[] All => debug ? [new(10080, week, Now.AddDays(3)), new(300, hours, Now.AddHours(2))]
-                         : data.Select(p.Pool);
-    Quota[] Live => All.Where(q => q.Reset == null || q.Reset > Now).ToArray();
-    Quota[] Selected
+    DateTimeOffset last, next, received, debugReset;
+    readonly QuotaState quota = new();
+    readonly Connectivity network = new();
+    CancellationTokenSource? query;
+    DateTimeOffset Now => DateTimeOffset.Now;
+    bool HasHours => debug || quota.HasHours(data,p.Pool);
+    bool Stale => !debug && QuotaState.Stale(received,Now);
+    bool Invalid => !debug && (network.Offline || Stale || status != "status.available");
+    Quota[] All
     {
         get
         {
-            var live = Live;
-            var chosen = live.Where(q => q.Minutes == 300 ? p.Hours : p.Week).ToArray();
-            return chosen.Length == 0 ? live : chosen;
+            var rows = data.Select(p.Pool);
+            if (!debug) return rows;
+            return [new(10080,week,rows.FirstOrDefault(x => x.Minutes == 10080)?.Reset),
+                    new(300,hours,rows.FirstOrDefault(x => x.Minutes == 300)?.Reset ?? debugReset)];
         }
     }
-    Quota? FocusRow => Selected.OrderBy(q => p.Center switch {
-        0 => -q.Minutes, 1 => q.Minutes, _ => q.Used >= 100 ? -1d :
-            Pace.Calculate(q, Now, p.Days)?.Exhaustion?.ToUnixTimeSeconds() ?? double.MaxValue
-    }).ThenByDescending(q => q.Used).FirstOrDefault();
-    string State => L(debug ? "status.debug" : busy ? "common.refreshing" :
-        status == "status.available" && Live.Length == 0 ? "status.expired" : status);
+    Quota[] Slots => QuotaState.Slots(All,HasHours,Invalid,debug ? DateTimeOffset.MinValue : Now);
+    Quota[] Live => Slots.Where(q => q.Used != null).ToArray();
+    Quota[] Selected => QuotaState.Visible(Slots,p.Week,p.Hours);
+    Quota? FocusRow => QuotaState.Center(Selected,p.Center,p.Days,Now);
+    string State => L(debug ? "status.debug" : network.Offline ? "status.offline" : Stale ? "status.stale" :
+        busy ? "common.refreshing" : status != "status.available" ? status : Live.Length != 0 ? status :
+        All.Any(q => q.Reset <= Now) ? "status.expired" : "status.noData");
+    string SlotStatus(Quota q) => Invalid ? State : L(q.Reset <= Now ? "reset.waiting" : "status.noData");
     string Metric => L(p.Used ? "metric.used.short" : "metric.remaining.short");
     string Period(Quota q) => L(q.Minutes == 300 ? "period.fiveHours.short" : "period.week.short");
-    double Value(Quota q) => p.Used ? q.Used : 100 - q.Used;
-    string Percent(Quota q) => $"{Value(q):0}%";
+    double Value(Quota q) => p.Used ? q.Used!.Value : 100 - q.Used!.Value;
+    string Percent(Quota q) => q.Used == null ? "—" : QuotaState.Percent(Value(q));
     string Plan => data.Plan switch {
         "pro" => "Pro 200", "prolite" => "Pro 100", "promax" => "Pro 500",
         "self_serve_business_prolite" => "Business Premium", "" => L("panel.plan.missing"),
@@ -132,6 +138,8 @@ sealed partial class RingWindow : Window
     void Start(bool open)
     {
         if (smoke) { Dispatcher.BeginInvoke(Smoke); return; }
+        NetworkChange.NetworkAvailabilityChanged += AvailabilityChanged;
+        network.SetOffline(!NetworkInterface.GetIsNetworkAvailable());
         Apply();
         if (open) Settings();
         timer.Start();
@@ -144,6 +152,7 @@ sealed partial class RingWindow : Window
         if (!p.Tray && (!p.Ring || p.HideMissing || p.Overlay) && !p.Strip) p.Tray = true;
         if (!p.Week && !p.Hours) p.Week = true;
         if (save && !smoke) p.Save();
+        quota.Observe(data,p.Pool);
         SetTheme();
         Draw();
         Position();
@@ -177,31 +186,69 @@ sealed partial class RingWindow : Window
     {
         timer.Stop();
         tracking.Stop();
+        NetworkChange.NetworkAvailabilityChanged -= AvailabilityChanged;
         stop.Cancel();
+        network.Dispose();
         tray.Visible = false;
         tray.Icon?.Dispose();
         tray.Dispose();
         Application.Current.Shutdown();
     }
 
+    void AvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e) =>
+        Dispatcher.BeginInvoke(() => SetOffline(!e.IsAvailable));
+
+    void SetOffline(bool offline)
+    {
+        if (stop.IsCancellationRequested || !network.SetOffline(offline)) return;
+        CancelQuota();
+        CancelCosts();
+        if (offline)
+        {
+            status = "status.offline";
+            costStatus = "status.offline";
+            received = default;
+            data = Snapshot.Empty;
+            Present();
+        }
+        else
+        {
+            status = "status.loading";
+            ManualRefresh();
+        }
+    }
+
+    void CancelQuota()
+    {
+        query?.Cancel();
+        query = null;
+        busy = false;
+    }
+
+    void SetDebug(bool value)
+    {
+        if (debug == value) return;
+        CancelQuota();
+        debug = value;
+        debugReset = Now.AddHours(1);
+        if (!value) _ = Refresh();
+    }
+
+    (bool stale, int mask, int? center) presented;
+    (bool, int, int?) Signature => (Stale, Live.Sum(q => q.Minutes == 300 ? 1 : 2),FocusRow?.Minutes);
+    void Present()
+    {
+        Draw();
+        UpdateStatus();
+        UpdatePanel();
+        if (settings != null && page is 0 or 2 or 3) BuildPage();
+    }
+
     void Tick()
     {
-        if (!debug && !busy)
-        {
-            var expired = All.Where(q => q.Reset <= Now).Max(q => q.Reset);
-            if (expired != null && expired != triggered)
-            {
-                triggered = expired;
-                retry = Now.AddSeconds(15);
-                Draw();
-                _ = Refresh();
-            }
-            else if (Now >= retry || Now >= next)
-            {
-                if (Now >= retry) retry = DateTimeOffset.MaxValue;
-                _ = Refresh();
-            }
-        }
+        if (Signature != presented) Present();
+        if (!debug && !busy && !network.Offline && (quota.Due(Now) || Now >= next))
+            _ = Refresh();
         if (p.Theme == 0 && Now.Second % 10 == 0)
         {
             bool previous = dark;
@@ -218,37 +265,35 @@ sealed partial class RingWindow : Window
 
     async Task Refresh()
     {
-        if (busy || debug || smoke) return;
+        if (busy || debug || smoke || network.Offline || stop.IsCancellationRequested) return;
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(stop.Token,network.Token);
+        query = source;
         busy = true;
+        quota.Requested(Now);
         UpdateStatus();
-        try
+        string failure = "status.unavailable";
+        Snapshot? result = null;
+        try { result = await Task.Run(() => AppServer.Fetch(source.Token)); }
+        catch (FileNotFoundException) { failure = "status.missingCLI"; }
+        catch (OperationCanceledException) { failure = "status.timeout"; }
+        catch (System.Text.Json.JsonException) { failure = "status.protocolError"; }
+        catch (InvalidDataException) { failure = "status.protocolError"; }
+        catch (IOException) { failure = "status.connection"; }
+        catch (Exception) { failure = "status.unavailable"; }
+
+        if (query != source || source.IsCancellationRequested) return;
+        busy = false;
+        query = null;
+        received = result == null ? default : Now;
+        next = Now.AddMinutes(p.Minutes);
+        status = result == null ? failure : "status.available";
+        data = result ?? Snapshot.Empty;
+        quota.Observe(data,p.Pool);
+        if (Live.Length != 0)
         {
-            var result = await Task.Run(() => AppServer.Fetch(stop.Token));
-            if (debug || stop.IsCancellationRequested) return;
-            data = result;
-            status = All.Length == 0 ? "status.noData" : "status.available";
-            if (All.Length > 0)
-            {
-                last = Now;
-                if (!All.Any(q => q.Reset <= Now)) retry = DateTimeOffset.MaxValue;
-                Notify();
-            }
+            last = received;
+            Notify();
         }
-        catch (FileNotFoundException) { status = "status.missingCLI"; }
-        catch (OperationCanceledException) { status = "status.timeout"; }
-        catch (Exception) { status = "status.unavailable"; }
-        finally
-        {
-            busy = false;
-            next = Now.AddMinutes(p.Minutes);
-            if (!stop.IsCancellationRequested)
-            {
-                if (status != "status.available" && !debug) data = Snapshot.Empty;
-                Draw();
-                UpdateStatus();
-                UpdatePanel();
-                if (settings != null && page is 0 or 2 or 3) BuildPage();
-            }
-        }
+        Present();
     }
 }

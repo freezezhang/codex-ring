@@ -79,7 +79,7 @@ sealed partial class RingWindow
             if (q.Reset == null) continue;
             string id = account + "/" + q.Minutes;
             string window = q.Reset.Value.ToUnixTimeSeconds().ToString();
-            double left = 100-q.Used;
+            double left = 100-q.Used!.Value;
             if (p.History.TryGetValue(id,out var old) && old != window && left > 0 &&
                 p.History.TryGetValue(id+"used",out var past) && int.TryParse(past,out var used) && used > q.Used)
             {
@@ -87,7 +87,7 @@ sealed partial class RingWindow
                 if (p.Alerts && p.Restored) Balloon(L("alert.restored.title",Period(q)),L("alert.restored.body",left.ToString("0")));
             }
             p.History[id] = window;
-            p.History[id+"used"] = Math.Round(q.Used).ToString();
+            p.History[id+"used"] = Math.Round(q.Used.Value).ToString();
             if (!p.Alerts) continue;
             if (p.Low && left <= 10)
             {

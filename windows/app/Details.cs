@@ -15,7 +15,7 @@ sealed partial class RingWindow
     StackPanel? details;
     bool compact;
     DateTimeOffset dismissed;
-    static string Beijing(DateTimeOffset date) => date.ToOffset(TimeSpan.FromHours(8)).ToString("MM/dd HH:mm");
+    static string Beijing(DateTimeOffset date) => date.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy.MM.dd HH:mm");
     string Duration(TimeSpan t)
         => (t.Days > 0 ? L("duration.days", t.Days) + " " : "") + t.ToString(@"hh\:mm\:ss");
     string ResetText(Quota q) => q.Reset is not { } end ? L("reset.timeMissing") : end <= Now ?
@@ -136,27 +136,32 @@ sealed partial class RingWindow
             var email = Text(debug ? L("debug.badge") : data.Email == "" ? L("panel.account.missing") : data.Email,14,Ink,true);
             email.ToolTip = email.Text;
             account.Children.Add(Pair(email, Text("  " + Plan,13,Accent,true)));
-            account.Children.Add(Text(last == default || busy || status != "status.available" ? State :
-                L("menu.refreshedAt",last.ToString("HH:mm:ss")),12,Soft));
+            account.Children.Add(Text(last == default ? L("common.neverRefreshed") :
+                L("menu.refreshedAt",last.ToOffset(TimeSpan.FromHours(8)).ToString("HH:mm:ss")),12,Soft));
             Card(account);
         }
         var s = new StackPanel();
         s.Children.Add(Pair(Text(L("panel.subscription"),16,Ink,true),Text(Metric,13,Accent,true)));
         if (Live.Length == 0) s.Children.Add(Text(State,14,Soft));
-        foreach (var q in Live.Reverse())
+        foreach (var q in Slots.Reverse().Where(_ => Live.Length > 0))
         {
+            if (q.Used is not double used)
+            {
+                s.Children.Add(Pair(Text(Period(q)),Text(SlotStatus(q),13,Soft),12));
+                continue;
+            }
             var pace = p.Pace ? Pace.Calculate(q,Now,p.Days) : null;
             s.Children.Add(Pair(Text($"{Period(q)}   {Percent(q)}",15,Ink,true),Text(ResetText(q),12,Soft),15));
-            s.Children.Add(Meter(Value(q),q.Used,q.Minutes == 300 ? 5 : p.Days,pace?.Elapsed));
+            s.Children.Add(Meter(Value(q),used,q.Minutes == 300 ? 5 : p.Days,pace?.Elapsed));
             if (pace == null || q.Used >= 100) continue;
-            double delta = q.Used - 100*pace.Elapsed;
+            double delta = used - 100*pace.Elapsed;
             var info = Math.Abs(delta) <= 2 ? L("pace.balanced") :
                 L(delta > 0 ? "pace.ahead" : "pace.behind",Math.Abs(delta).ToString("0"));
             if (pace.Exhaustion is {} due && due > Now) info += "  ·  " + L("pace.forecast",Duration(due-Now));
             else if (pace.Elapsed > .01) info += "  ·  " + L("pace.lastsUntilReset");
             s.Children.Add(Text(info,12,Soft));
         }
-        if (data.Count > 0 && !debug)
+        if (data.Count > 0 && !Invalid && data.Select(p.Pool).Length != 0)
         {
             s.Children.Add(Pair(Text(L("panel.resetCards"),14,Ink,true), Text(L("cards.available",data.Count),13,Soft),16));
             foreach (var date in data.Cards)

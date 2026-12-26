@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text.Json.Nodes;
 using CodexRing;
+using System.Collections.Generic;
 
 static Quota[] Parse(string json) => Quota.Parse(JsonNode.Parse(json));
 static void Check(bool condition)
@@ -19,7 +20,12 @@ Check(rows.Length == 2 && rows[0] == new Quota(10080, 73.5, DateTimeOffset.FromU
 Check(rows[1] == new Quota(300, 0, null));
 Check(Parse("""{"rateLimits":{"primary":{"windowDurationMins":300,"usedPercent":120}}}""").Single().Used == 100);
 Check(Parse("""{"rateLimits":{"primary":{"windowDurationMins":60,"usedPercent":10}}}""").Length == 0);
-Check(Parse("""{"rateLimits":{"primary":{"windowDurationMins":300,"usedPercent":null}}}""").Length == 0);
+var failures = new List<string>();
+void Expect(string name, bool condition)
+{
+    if (!condition) failures.Add(name);
+}
+Expect("Q02 null usage retains window", Parse("""{"rateLimits":{"primary":{"windowDurationMins":300,"usedPercent":null}}}""") is [{ Minutes: 300 }]);
 var now = DateTimeOffset.UtcNow;
 var pace = Pace.Calculate(new Quota(300, 50, now.AddMinutes(240)), now, 7);
 Check(pace != null && Math.Abs(pace.Elapsed-.2) < .001 && pace.Exhaustion == now.AddMinutes(60));
@@ -29,10 +35,55 @@ var account = Snapshot.Parse(JsonNode.Parse("""
     {"rateLimitsByLimitId":{"other":{"primary":{"windowDurationMins":300,"usedPercent":11}},
     "codex":{"secondary":{"windowDurationMins":10080,"usedPercent":33}}},
     "rateLimitResetCredits":{"availableCount":1,"credits":[{"status":"available","expiresAt":1900000000},{"status":"expired","expiresAt":1800000000}]}}
-    """), JsonNode.Parse("""{"email":"demo@example.com","planType":"Pro"}"""));
+    """), JsonNode.Parse("""{"type":"chatgpt","email":"demo@example.com","planType":"Pro"}"""));
 Check(account.Plan == "pro" && account.Cards.Length == 1 && account.Count == 1);
 Check(account.Select("other").Single().Used == 11 && account.Select("").Single().Used == 33);
 Check(Snapshot.Empty.Select("").Length == 0);
+Expect("Q01 selected pool missing", account.Select("missing").Length == 0);
+Expect("T01 early pace", Pace.Calculate(new(300,10,now.AddMinutes(298)),now,7) == null);
+Expect("T01 below 3%", Pace.Calculate(new(300,10,now.AddMinutes(291).AddSeconds(1)),now,7) == null);
+Expect("T01 exactly 3%", Pace.Calculate(new(300,10,now.AddMinutes(291)),now,7) != null);
+Expect("T02 exhausted", Pace.Calculate(new(300,100,now.AddMinutes(200)),now,7) == null);
+var state = new QuotaState();
+var reset = now.AddMinutes(2);
+var windows = new Snapshot(new() { ["codex"]=[new(10080,38,now.AddDays(2)),new(300,77,reset)],
+    ["other"]=[new(10080,4,null)] },"","",0,[]);
+state.Observe(windows,"");
+Expect("Q01 legacy pool id", windows.Select("other/primary").Single().Used == 4);
+Expect("Q02 null preserves reset", Parse("""{"rateLimits":{"secondary":{"windowDurationMins":300,"resetsAt":1900000000}}}""")
+    is [{ Used:null, Reset:not null }]);
+Expect("Q04 per pool capability", state.HasHours(windows,"") && !state.HasHours(windows,"other"));
+state.Observe(Snapshot.Empty,"");
+Expect("Q04 survives failure", state.HasHours(Snapshot.Empty,""));
+var slots = QuotaState.Slots(windows.Select(""),true,false,reset);
+Expect("Q03 expiry retains positions", slots is [{Used:38},{Used:null}] &&
+    QuotaState.Center(slots,1,7,reset) == null && QuotaState.Center(slots,2,7,reset)?.Minutes == 10080);
+Expect("Q03 five hours only", QuotaState.Visible(slots,false,true) is [{Minutes:300,Used:null}]);
+Expect("Q07 earlier exhaustion", QuotaState.Center([new(10080,80,now.AddDays(3)),new(300,50,now.AddHours(4))],2,7,now)?.Minutes == 300);
+Expect("Q07 depleted first", QuotaState.Center([new(10080,100,null),new(300,99,now.AddHours(4))],2,7,now)?.Minutes == 10080);
+Expect("F01 time bounds", !QuotaState.Stale(now.AddSeconds(-300),now) && QuotaState.Stale(now.AddSeconds(-301),now) &&
+    !QuotaState.Stale(now.AddSeconds(60),now) && QuotaState.Stale(now.AddSeconds(61),now));
+Expect("F01 no stale numbers", QuotaState.Slots(windows.Select(""),true,true,now).All(q => q.Used == null));
+state.Requested(now);
+Expect("F02 due only at deadline", !state.Due(reset.AddTicks(-1)) && state.Due(reset));
+state.Requested(reset);
+state.Observe(new(new() {["codex"]=[windows.Select("")[0]]},"","",0,[]),"");
+Expect("F02 missing window retry", !state.Due(reset.AddSeconds(14)) && state.Due(reset.AddSeconds(15)));
+state.Requested(reset.AddSeconds(15));
+Expect("F02 no second retry", !state.Due(reset.AddSeconds(50)));
+state.Requested(reset);
+state.Observe(new(new() {["codex"]=[new(300,0,reset.AddHours(5))]},"","",0,[]),"");
+Expect("F02 cancel on new window", !state.Due(reset.AddSeconds(15)));
+state.Observe(windows,"other");
+Expect("F02 cancel on pool change", !state.Due(reset.AddDays(4)));
+using (var net = new Connectivity())
+{
+    var old = net.Token;
+    Expect("F03 cancel on disconnect", net.SetOffline(true) && old.IsCancellationRequested && !net.SetOffline(true));
+    Expect("F03 reconnect once", net.SetOffline(false) && !net.SetOffline(false) && !net.Token.IsCancellationRequested && old.IsCancellationRequested);
+}
+Expect("U05 precision", QuotaState.Percent(26.5) == 26.5.ToString("0.0")+"%" && QuotaState.Percent(26.5,true) == "27");
+if (failures.Count > 0) { Console.Error.WriteLine(string.Join("\n",failures)); Environment.ExitCode = 1; return; }
 using (var key = System.Security.Cryptography.ECDsa.Create())
 {
     var pub = key.ExportSubjectPublicKeyInfoPem();

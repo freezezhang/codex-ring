@@ -190,7 +190,7 @@ sealed partial class RingWindow
                 {
                     summary.Children.Add(Pair(Text(Period(q)+"  ·  "+Metric+" "+Percent(q),14,Ink,true),
                         Text(q.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"),13,Soft),10));
-                    summary.Children.Add(Meter(Value(q),q.Used));
+                    summary.Children.Add(Meter(Value(q),q.Used!.Value));
                 }
                 if (Live.Length == 0) summary.Children.Add(Text(State,14,Soft));
                 var overview = Box(summary,Paper,12,16);
@@ -222,14 +222,12 @@ sealed partial class RingWindow
                 break;
             case 2:
                 Section("settings.ring.section");
-                bool both = Live.Length == 2;
-                Switch("period.week.quota",both ? p.Week : Live.Any(q => q.Minutes == 10080),v => {
-                    p.Week = v; if (!v) p.Hours = true;
-                },both);
-                Switch("period.fiveHours.quota",both ? p.Hours : Live.Any(q => q.Minutes == 300),v => {
-                    p.Hours = v; if (!v) p.Week = true;
-                },both);
-                Pick("settings.ring.center",[L("period.week.short"),L("period.fiveHours.short"),L("settings.ring.center.lower")],p.Center,i => p.Center = i);
+                Switch("period.week.quota",!HasHours || p.Week,v => p.Week = v,HasHours && p.Hours);
+                Switch("period.fiveHours.quota",HasHours && p.Hours,v => p.Hours = v,HasHours && p.Week);
+                if (Selected.Length > 1)
+                    Pick("settings.ring.center",[L("period.week.short"),L("period.fiveHours.short"),L("settings.ring.center.lower")],p.Center,i => p.Center = i);
+                else
+                    Row("settings.ring.center", Text(L("settings.ring.center.automatic",Period(Selected[0])),14,Soft));
                 Options("settings.ring.size",[26,32,56,64,76],p.Size,n => p.Size = n);
                 Switch("menu.pin",p.Locked,v => p.Locked = v);
                 Switch("settings.ring.autoHide",p.AutoHide,v => p.AutoHide = v,!p.Follow && !p.Overlay);
@@ -285,7 +283,7 @@ sealed partial class RingWindow
                 break;
             case 7:
                 Section("debug.used.section");
-                Switch("debug.enable",debug,v => { debug = v; if (!v) next = Now; });
+                Switch("debug.enable",debug,SetDebug);
                 void SliderRow(string key, double value, Action<double> set)
                 {
                     var slider = new Slider { Minimum = 0, Maximum = 100, Value = value, IsEnabled = debug,
@@ -302,8 +300,12 @@ sealed partial class RingWindow
 
     void Pool()
     {
-        string[] pools = ["",..data.Pools.Keys.Order()];
-        Pick("settings.quota.pool",[L("settings.quota.pool.automatic"),..pools.Skip(1)],Array.IndexOf(pools,p.Pool),i => p.Pool = pools[i]);
+        var chosen = Snapshot.Normalize(p.Pool);
+        if (data.Pools.Count <= 1 && chosen == "") return;
+        string[] pools = ["",..data.Pools.Keys.Append(chosen).Where(k => k != "").Distinct().Order()];
+        var labels = pools.Skip(1).Select(id => data.Labels.TryGetValue(id,out var text) ? text : id);
+        Pick("settings.quota.pool",[L("settings.quota.pool.automatic"),..labels],Array.IndexOf(pools,chosen),
+            i => p.Pool = pools[i]);
     }
 
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

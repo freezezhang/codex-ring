@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -22,7 +23,15 @@ sealed partial class RingWindow
     decimal? spent;
     DateTime cycle, end;
     int generation;
-    bool fetching;
+    CancellationTokenSource? costRequest;
+    void CancelCosts()
+    {
+        costRequest?.Cancel();
+        costRequest = null;
+        generation++;
+        spent = null;
+        costsDue = default;
+    }
     decimal? Budget => p.Budget ?? data.Plan switch { "prolite" => 100m, "pro" => 200m, "promax" => 500m, _ => null };
 
     void ApiPage()
@@ -109,10 +118,12 @@ sealed partial class RingWindow
 
     async Task FetchCosts()
     {
-        if (!p.Costs || fetching || smoke) return;
+        if (!p.Costs || costRequest != null || smoke || network.Offline || stop.IsCancellationRequested) return;
+        using var requestScope = CancellationTokenSource.CreateLinkedTokenSource(stop.Token,network.Token);
+        costRequest = requestScope;
         int current = generation;
         costsDue = Now.AddMinutes(5);
-        fetching = true;
+
         try
         {
             using var k = Registry.CurrentUser.OpenSubKey(Preferences.Key);
@@ -135,7 +146,7 @@ sealed partial class RingWindow
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get,url+cursor);
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",secret);
-                using var reply = await http.SendAsync(request,stop.Token);
+                using var reply = await http.SendAsync(request,requestScope.Token);
                 if (current != generation) return;
                 if (!reply.IsSuccessStatusCode)
                 {
@@ -146,7 +157,7 @@ sealed partial class RingWindow
                     });
                     return;
                 }
-                var json = JsonNode.Parse(await reply.Content.ReadAsStringAsync(stop.Token))!;
+                var json = JsonNode.Parse(await reply.Content.ReadAsStringAsync(requestScope.Token))!;
                 if (current != generation) return;
                 foreach (var bucket in json["data"]!.AsArray())
                     foreach (var result in bucket!["results"]!.AsArray())
@@ -169,6 +180,6 @@ sealed partial class RingWindow
             CostError("api.error.incomplete");
         }
         catch (Exception) { if (current == generation) { spent = null; CostError("api.status.connectionFailed"); } }
-        finally { fetching = false; UpdatePanel(); }
+        finally { if (costRequest == requestScope) { costRequest = null; UpdatePanel(); } }
     }
 }

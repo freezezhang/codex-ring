@@ -5,31 +5,35 @@ using System.Text.Json.Nodes;
 
 namespace CodexRing;
 
-public record Quota(int Minutes, double Used, DateTimeOffset? Reset)
+public record Quota(int Minutes, double? Used, DateTimeOffset? Reset)
 {
     public static Quota[] Parse(JsonNode? result, string pool = "")
     {
         var bucket = result?["rateLimits"];
         if (result?["rateLimitsByLimitId"] is JsonNode limits)
         {
-            var map = limits.AsObject();
-            bucket = map[pool] ?? map["codex"] ?? map.OrderBy(x => x.Key, StringComparer.Ordinal).FirstOrDefault().Value;
+            if (limits is not JsonObject map) return [];
+            bucket = pool != "" ? map[Snapshot.Normalize(pool)]
+                : map["codex"] ?? map.OrderBy(x => x.Key, StringComparer.Ordinal).FirstOrDefault().Value;
         }
 
+        if (bucket is not JsonObject) return [];
         var rows = new List<Quota>();
         foreach (var slot in new[] { "primary", "secondary" })
         {
             if (bucket?[slot] is not JsonObject window ||
                 window["windowDurationMins"] is not JsonValue duration ||
-                !duration.TryGetValue<double>(out var minutes) || minutes is not (300 or 10080) ||
-                window["usedPercent"] is not JsonValue percent ||
-                !percent.TryGetValue<double>(out var used) || !double.IsFinite(used)) continue;
+                !duration.TryGetValue<double>(out var minutes) || minutes is not (300 or 10080)) continue;
+
+            double? used = window["usedPercent"] is JsonValue percent &&
+                percent.TryGetValue<double>(out var number) && double.IsFinite(number)
+                ? Math.Clamp(number,0,100) : null;
 
             DateTimeOffset? reset = null;
             if (window["resetsAt"] is JsonValue time && time.TryGetValue<double>(out var epoch)
                 && epoch is > 0 and < 253402300800)
                 reset = DateTimeOffset.FromUnixTimeSeconds((long)epoch);
-            rows.Add(new((int)minutes, Math.Clamp(used, 0, 100), reset));
+            rows.Add(new((int)minutes, used, reset));
         }
         return rows.DistinctBy(q => q.Minutes).OrderByDescending(q => q.Minutes).ToArray();
     }
@@ -38,8 +42,13 @@ public record Quota(int Minutes, double Used, DateTimeOffset? Reset)
 public record Snapshot(Dictionary<string, Quota[]> Pools, string Email, string Plan, int Count, DateTimeOffset[] Cards)
 {
     public static Snapshot Empty => new(new(), "", "", 0, []);
-    public Quota[] Select(string key) => Pools.GetValueOrDefault(key) ?? Pools.GetValueOrDefault("codex")
-        ?? Pools.OrderBy(x => x.Key, StringComparer.Ordinal).FirstOrDefault().Value ?? [];
+    public Dictionary<string,string> Labels { get; } = new();
+    public static string Normalize(string key) =>
+        key.EndsWith("/primary",StringComparison.Ordinal) || key.EndsWith("/secondary",StringComparison.Ordinal)
+            ? key[..key.LastIndexOf('/')] : key;
+    public string Resolve(string key) => key != "" ? Normalize(key) :
+        Pools.ContainsKey("codex") ? "codex" : Pools.Keys.Order(StringComparer.Ordinal).FirstOrDefault() ?? "";
+    public Quota[] Select(string key) => Pools.GetValueOrDefault(Resolve(key)) ?? [];
 
     public static Snapshot Parse(JsonNode? response, JsonNode? account)
     {
@@ -50,7 +59,8 @@ public record Snapshot(Dictionary<string, Quota[]> Pools, string Email, string P
                 if (pair.Value is JsonObject && Quota.Parse(response, pair.Key) is { Length: > 0 } rows)
                     pools[pair.Key] = rows;
         }
-        else if (Quota.Parse(response) is { Length: > 0 } rows) pools["codex"] = rows;
+        else if (Quota.Parse(response) is { Length: > 0 } rows)
+            pools[response?["rateLimits"]?["limitId"]?.ToString() ?? "codex"] = rows;
 
         var cards = response?["rateLimitResetCredits"];
         var dates = new List<DateTimeOffset>();
@@ -66,8 +76,14 @@ public record Snapshot(Dictionary<string, Quota[]> Pools, string Email, string P
         if (int.TryParse(cards?["availableCount"]?.ToString(), out var total) && total >= 0) count = total;
         string email = account?["email"]?.ToString().Trim() ?? "";
         if (email.Length > 320 || email.Any(char.IsControl)) email = "";
-        return new(pools, email, account?["planType"]?.ToString().ToLowerInvariant() ?? "",
-            count, dates.Order().ToArray());
+        var plan = account?["type"]?.ToString() == "chatgpt" ? account["planType"]?.ToString().ToLowerInvariant() : null;
+        var result = new Snapshot(pools,email,plan ?? "",count,dates.Order().ToArray());
+        foreach (var key in pools.Keys)
+        {
+            var label = (response?["rateLimitsByLimitId"]?[key] ?? response?["rateLimits"])?["limitName"]?.ToString();
+            result.Labels[key] = string.IsNullOrWhiteSpace(label) ? key : label;
+        }
+        return result;
     }
 }
 
@@ -75,7 +91,8 @@ public record Pace(double Elapsed, DateTimeOffset? Exhaustion)
 {
     public static Pace? Calculate(Quota q, DateTimeOffset now, int workDays)
     {
-        if (q.Reset is not { } end || end <= now) return null;
+        if (q.Used is not (>= 0 and < 100) || q.Reset is not { } end || end <= now ||
+            end - now > TimeSpan.FromMinutes(q.Minutes)) return null;
         var start = end.AddMinutes(-q.Minutes);
         if (now <= start) return null;
         int days = q.Minutes == 300 || workDays < 4 ? 7 : workDays;
@@ -89,8 +106,8 @@ public record Pace(double Elapsed, DateTimeOffset? Exhaustion)
         }
         double total = parts.Sum(t => (t.To - t.From).TotalMinutes);
         double passed = parts.Sum(t => Math.Clamp((now - t.From).TotalMinutes, 0, (t.To - t.From).TotalMinutes));
-        if (total <= 0) return null;
-        double target = q.Used > 0 && passed >= 1 ? passed * 100 / q.Used : double.PositiveInfinity;
+        if (total <= 0 || passed / total < 0.03) return null;
+        double target = q.Used > 0 ? passed * 100 / q.Used.Value : double.PositiveInfinity;
         if (target < total)
             foreach (var (from, to) in parts)
             {

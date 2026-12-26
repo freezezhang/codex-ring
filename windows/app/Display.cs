@@ -52,7 +52,7 @@ sealed partial class RingWindow
         using var g = D.Graphics.FromImage(bmp);
         g.SmoothingMode = D.Drawing2D.SmoothingMode.AntiAlias;
         g.TextRenderingHint = D.Text.TextRenderingHint.AntiAliasGridFit;
-        var color = ((SolidColorBrush)Hue(center?.Used ?? 0)).Color;
+        var color = ((SolidColorBrush)(center == null ? B("A2AEBD") : Hue(center.Used!.Value))).Color;
         using var fill = new D.SolidBrush(D.Color.FromArgb(color.R, color.G, color.B));
         if (p.Number)
         {
@@ -81,6 +81,7 @@ sealed partial class RingWindow
 
     void Draw()
     {
+        presented = Signature;
         var rows = Selected;
         var center = FocusRow;
         double size = overlayActive ? 26 : p.Size;
@@ -95,8 +96,8 @@ sealed partial class RingWindow
             {
                 double r = 33 - 5 * i, stroke = rows.Length == 2 ? 3.6 : 5;
                 dc.DrawEllipse(null, new Pen(B(dark ? "424F61" : "DAE5F1"), stroke), origin, r, r);
-                if (i >= rows.Length || Value(rows[i]) <= 0) continue;
-                var pen = new Pen(Hue(rows[i].Used), stroke) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                if (i >= rows.Length || rows[i].Used == null || Value(rows[i]) <= 0) continue;
+                var pen = new Pen(Hue(rows[i].Used!.Value), stroke) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
                 double part = Value(rows[i]) / 100;
                 if (part >= 1) dc.DrawEllipse(null, pen, origin, r, r);
                 else
@@ -116,19 +117,19 @@ sealed partial class RingWindow
         var layout = new Grid { Width = 76, Height = 76 };
         layout.Children.Add(new Image { Source = new DrawingImage(visual.Drawing) });
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        string label = center == null ? (busy ? "…" : "—") : Percent(center);
-        if (size < 50) label = label.TrimEnd('%');
+        string label = center == null ? (busy && last == default ? "…" : "—") : QuotaState.Percent(Value(center),size < 50);
         stack.Children.Add(Text(label, label.Length >= 4 ? 16 : size < 50 ? 24 : 20, Ink, true));
         if (size >= 50 && center != null)
         {
-            var sub = Text(debug ? L("debug.badge") : (rows.Length == 2 ? center.Minutes == 300 ? "5h " : "W " : "") + Metric, 10, Soft, true);
+            var sub = Text(debug ? L("debug.badge") : center.Minutes == 300 ? L("ring.caption.fiveHours",Metric) : rows.Length == 2 ? L("ring.caption.week",Metric) : Metric, 10, Soft, true);
             sub.HorizontalAlignment = HorizontalAlignment.Center;
             stack.Children.Add(sub);
         }
         foreach (TextBlock t in stack.Children) t.TextAlignment = TextAlignment.Center;
         layout.Children.Add(stack);
         face.Children.Add(new Viewbox { Child = layout });
-        string tip = rows.Length == 0 ? State : string.Join("\n", Live.Select(q =>
+        string tip = Invalid ? State : string.Join("\n", Slots.Select(q =>
+            q.Used == null ? $"{Period(q)}  {SlotStatus(q)}" :
             $"{Period(q)}  {Metric} {Percent(q)}  ·  " + (q.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"))));
         face.ToolTip = tip;
         if (p.Tray || smoke) TrayIcon(center);
@@ -137,14 +138,14 @@ sealed partial class RingWindow
         tray.Visible = p.Tray && !smoke;
 
         var line = new StackPanel { Orientation = Orientation.Horizontal };
-        line.Children.Add(Text("◉", 16, Hue(center?.Used ?? 0), true));
+        line.Children.Add(Text("◉", 16, center == null ? Soft : Hue(center.Used!.Value), true));
         line.Children.Add(Text("  " + (debug ? L("debug.badge") : Metric) + "  ", 12, Soft));
         if (rows.Length == 0) line.Children.Add(Text("—",14,Ink,true));
         foreach (var q in rows)
         {
             if (q != rows[0]) line.Children.Add(Text("   │   ",12,Soft));
             line.Children.Add(Text(Period(q) + " ",12,Ink));
-            line.Children.Add(Text(Percent(q),14,q.Used < 70 ? Accent : Hue(q.Used),true));
+            line.Children.Add(Text(Percent(q),14,q.Used == null ? Soft : q.Used < 70 ? Accent : Hue(q.Used.Value),true));
         }
         var pill = Box(line,Paper,16,0);
         pill.Padding = new(12,5,12,5);
