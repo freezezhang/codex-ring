@@ -13,10 +13,10 @@ namespace CodexRing;
 sealed class Preferences
 {
     public const string Key = @"Software\CodexRing";
-    public bool Used, Locked, Follow, HideMissing, Overlay, AutoHide, Login, Absolute, Alerts, Confetti, Updates, Install;
-    public bool Ring = true, Tray = true, Number = true, Strip = true, Week = true, Hours = true,
+    public bool Used, Locked, Follow, HideMissing, Overlay, Login, Absolute, Alerts, Confetti, Updates, Install;
+    public bool Ring = true, Tray = true, Number = true, Strip = true, Week = true, Hours, AutoHide = true,
         Motion = true, Pace = true, Low = true, Restored = true, Prediction = true, Expiry = true;
-    public int Size = 76, Center = 2, Minutes = 5, Theme, Days, Ticks = 1, Lead = 60, CardLead = 3;
+    public int Size = 64, Center, Minutes = 1, Theme, Days = 7, Ticks = 1, Lead = 60, CardLead = 3;
     public double? X, Y, StripX, StripY;
     public double FollowX = .96, FollowY = .09;
     public string Language = "", Pool = "", Project = "";
@@ -31,11 +31,42 @@ sealed class Preferences
         using var k = Registry.CurrentUser.OpenSubKey(Key);
         try
         {
-            if (k?.GetValue("Preferences") is string s && JsonSerializer.Deserialize<Preferences>(s, Json) is {} p)
-                return p;
+            if (k?.GetValue("Preferences") is string s) return Decode(s);
         }
         catch (JsonException) { }
         return new() { Used = k?.GetValue("Used") is 1, X = k?.GetValue("Left") as int?, Y = k?.GetValue("Top") as int? };
+    }
+
+    internal static Preferences Decode(string json)
+    {
+        var prefs = new Preferences();
+        using var fields = JsonDocument.Parse(json);
+        if (fields.RootElement.ValueKind != JsonValueKind.Object) return prefs;
+        foreach (var field in typeof(Preferences).GetFields(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!fields.RootElement.TryGetProperty(field.Name,out var value)) continue;
+            try
+            {
+                var setting = value.Deserialize(field.FieldType,Json);
+                if (setting != null && !(setting is double d && !double.IsFinite(d))) field.SetValue(prefs,setting);
+            }
+            catch (JsonException) { /* Keep the default for just this field. */ }
+        }
+        if (prefs.Size is not (26 or 32 or 56 or 64 or 76)) prefs.Size = 64;
+        if (prefs.Center is < 0 or > 2) prefs.Center = 0;
+        if (prefs.Minutes is not (1 or 2 or 5)) prefs.Minutes = 1;
+        if (prefs.Theme is < 0 or > 2) prefs.Theme = 0;
+        if (prefs.Ticks is < 0 or > 2) prefs.Ticks = 1;
+        if (prefs.Days != 0 && prefs.Days is < 4 or > 7) prefs.Days = 7;
+        if (prefs.Day is < 1 or > 31) prefs.Day = BillingPeriod.DefaultDay;
+        if (prefs.Lead is not (15 or 30 or 60 or 120)) prefs.Lead = 60;
+        prefs.CardLead = Math.Clamp(prefs.CardLead,1,30);
+        prefs.FollowX = Math.Clamp(prefs.FollowX,0,1);
+        prefs.FollowY = Math.Clamp(prefs.FollowY,0,1);
+        prefs.Pool = Snapshot.Normalize(prefs.Pool);
+        if (!prefs.Week && !prefs.Hours) prefs.Week = true;
+        if (prefs.Budget <= 0) prefs.Budget = null;
+        return prefs;
     }
 
     public void Save()
@@ -54,9 +85,10 @@ sealed partial class RingWindow
     void Translate()
     {
         strings.Clear();
+        if (!codes.Contains(p.Language)) p.Language = "";
         var culture = CultureInfo.CurrentUICulture;
         string code = p.Language != "" ? p.Language : culture.TwoLetterISOLanguageName switch {
-            "zh" => culture.Name is "zh-HK" or "zh-TW" or "zh-MO" ? "zh-Hant" : "zh-Hans",
+            "zh" => culture.Name.Contains("Hant") || culture.Name is "zh-HK" or "zh-TW" or "zh-MO" ? "zh-Hant" : "zh-Hans",
             "ja" => "ja", "ko" => "ko", _ => "en"
         };
         var asm = Assembly.GetExecutingAssembly();

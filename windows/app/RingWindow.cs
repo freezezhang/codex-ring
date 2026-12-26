@@ -109,7 +109,7 @@ sealed partial class RingWindow : Window
             w.MouseLeftButtonDown += (_, e) => { down = e.GetPosition(w); };
             w.MouseMove += (_, e) => {
                 if (down == null || e.LeftButton != MouseButtonState.Pressed || moving || p.Locked ||
-                    (w == this && overlayActive) || (down.Value - e.GetPosition(w)).Length < 4) return;
+                    (w == this && p.Overlay) || (down.Value - e.GetPosition(w)).Length < 4) return;
                 down = null;
                 moving = true;
                 try { w.DragMove(); Remember(w); }
@@ -149,7 +149,6 @@ sealed partial class RingWindow : Window
 
     void Apply(bool save = false)
     {
-        if (!p.Tray && (!p.Ring || p.HideMissing || p.Overlay) && !p.Strip) p.Tray = true;
         if (!p.Week && !p.Hours) p.Week = true;
         if (save && !smoke) p.Save();
         quota.Observe(data,p.Pool);
@@ -164,21 +163,24 @@ sealed partial class RingWindow : Window
     void Menu(Window? source)
     {
         var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
-        void Add(string key, Action action, bool check = false)
+        void Add(string key, Action action, bool check = false, bool enabled = true)
         {
-            var item = new MenuItem { Header = L(key), IsChecked = check };
+            var item = new MenuItem { Header = L(key), IsChecked = check, IsEnabled = enabled };
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Add("panel.windowTitle", () => TogglePanel(source));
-        Add("menu.refreshNow", ManualRefresh);
-        Add("common.settings", Settings);
+        panel?.Close();
+        Add("menu.refreshNow",ManualRefresh,false,!busy && !debug && !network.Offline);
+        Add("menu.pin",() => Change(() => p.Locked = !p.Locked),p.Overlay || p.Locked,!p.Overlay);
+        Add(p.Ring ? "menu.hideRing" : "settings.ring.show",() => Change(() => p.Ring = !p.Ring));
+        Add("common.settings",Settings);
+        if (source != this)
+        {
+            menu.Items.Add(new Separator());
+            Add("strip",() => Change(() => p.Strip = !p.Strip),p.Strip);
+        }
         menu.Items.Add(new Separator());
-        Add("menu.pin", () => { p.Locked = !p.Locked; Apply(true); }, p.Locked);
-        Add("settings.ring.show", () => { p.Ring = !p.Ring; Apply(true); }, p.Ring);
-        Add("strip", () => { p.Strip = !p.Strip; Apply(true); }, p.Strip);
-        menu.Items.Add(new Separator());
-        Add("menu.quit", Quit);
+        Add("menu.quit",Quit);
         menu.IsOpen = true;
     }
 
@@ -259,7 +261,7 @@ sealed partial class RingWindow : Window
         }
         if (p.Costs && Now >= costsDue) _ = FetchCosts();
         if (p.Updates && Now >= updateDue) _ = CheckUpdates();
-        UpdatePanel();
+        PanelTick();
         UpdateStatus();
     }
 

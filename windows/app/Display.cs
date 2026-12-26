@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Documents;
 using D = System.Drawing;
 using Microsoft.Win32;
 
@@ -20,8 +21,9 @@ sealed partial class RingWindow
     Brush Line => B(dark ? "354050" : "E1E7EF");
     Brush Accent => B(dark ? "73C8FF" : "006AC6");
     Brush Tint => B(dark ? "233E59" : "DCEEFF");
-    static Brush Hue(double used) => B(used switch {
-        >=90 => "FF595E", >=80 => "FF962D", >=70 => "FFCE36", _ => "26A9FC" });
+    Brush Hue(double used) => B((used,dark) switch {
+        (>=90,true) => "F2727D", (>=80,true) => "F4A24D", (>=70,true) => "F2CE58", (_,true) => "69B5F6",
+        (>=90,false) => "C44252", (>=80,false) => "C56816", (>=70,false) => "A87900", _ => "2678B8" });
     void SetTheme()
     {
         dark = p.Theme == 2 || p.Theme == 0 && Registry.GetValue(
@@ -45,30 +47,35 @@ sealed partial class RingWindow
     void TrayIcon(Quota? center)
     {
         string label = center == null ? "–" : $"{Value(center):0}";
-        var key = $"{label}/{p.Number}/{center?.Used}";
+        var key = p.Number ? $"{label}/{center?.Used}" : "icon";
         if (iconKey == key) return;
         iconKey = key;
+        if (!p.Number)
+        {
+            using var stream = Application.GetResourceStream(new Uri("icon.png",UriKind.Relative)).Stream;
+            using var source = new D.Bitmap(stream);
+            using var scaled = new D.Bitmap(source,48,48);
+            SetIcon(scaled);
+            return;
+        }
         using var bmp = new D.Bitmap(64,64);
         using var g = D.Graphics.FromImage(bmp);
         g.SmoothingMode = D.Drawing2D.SmoothingMode.AntiAlias;
         g.TextRenderingHint = D.Text.TextRenderingHint.AntiAliasGridFit;
-        var color = ((SolidColorBrush)(center == null ? B("A2AEBD") : Hue(center.Used!.Value))).Color;
+        var color = ((SolidColorBrush)B(center?.Used switch {
+            null => "A2AEBD", >=90 => "F2727D", >=80 => "F4A24D", >=70 => "F2CE58", _ => "69B5F6"
+        })).Color;
         using var fill = new D.SolidBrush(D.Color.FromArgb(color.R, color.G, color.B));
-        if (p.Number)
-        {
-            g.FillRoundedRectangle(fill, new D.Rectangle(0, 4, 64, 56), new D.Size(10,10));
-            using var font = new D.Font("Segoe UI", label.Length == 3 ? 32 : 43, D.FontStyle.Bold, D.GraphicsUnit.Pixel);
-            using var format = new D.StringFormat { Alignment = D.StringAlignment.Center,
-                LineAlignment = D.StringAlignment.Center, FormatFlags = D.StringFormatFlags.NoWrap };
-            g.DrawString(label, font, D.Brushes.Black, new D.PointF(32,30), format);
-        }
-        else
-        {
-            using var track = new D.Pen(D.Color.SlateGray, 11);
-            using var pen = new D.Pen(fill, 11);
-            g.DrawEllipse(track, 7,7,50,50);
-            g.DrawArc(pen, 7,7,50,50,-90, (float)(center == null ? 260 : Value(center) * (p.Used ? 3.6 : -3.6)));
-        }
+        g.FillRoundedRectangle(fill, new D.Rectangle(0, 4, 64, 56), new D.Size(10,10));
+        using var font = new D.Font("Segoe UI", label.Length == 3 ? 32 : 43, D.FontStyle.Bold, D.GraphicsUnit.Pixel);
+        using var format = new D.StringFormat { Alignment = D.StringAlignment.Center,
+            LineAlignment = D.StringAlignment.Center, FormatFlags = D.StringFormatFlags.NoWrap };
+        g.DrawString(label, font, D.Brushes.Black, new D.PointF(32,30), format);
+        SetIcon(bmp);
+    }
+
+    void SetIcon(D.Bitmap bmp)
+    {
         var handle = bmp.GetHicon();
         try
         {
@@ -94,7 +101,10 @@ sealed partial class RingWindow
             dc.DrawEllipse(B(dark ? "242E3D" : "FAFCFF"), new Pen(Line, 1), origin, 37.5, 37.5);
             for (int i = 0; i < Math.Max(rows.Length,1); i++)
             {
-                double r = 33 - 5 * i, stroke = rows.Length == 2 ? 3.6 : 5;
+                bool tiny = size <= 32, dual = rows.Length == 2;
+                double stroke = tiny ? (dual ? 1.25 : 2) : dual ? 2 : Math.Max(2.6,size*.048);
+                double r = (size/2 - (tiny ? 2.3 : 4.5) - (stroke + (tiny ? 1.1 : 2))*i)*76/size;
+                stroke *= 76/size;
                 dc.DrawEllipse(null, new Pen(B(dark ? "424F61" : "DAE5F1"), stroke), origin, r, r);
                 if (i >= rows.Length || rows[i].Used == null || Value(rows[i]) <= 0) continue;
                 var pen = new Pen(Hue(rows[i].Used!.Value), stroke) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
@@ -118,14 +128,25 @@ sealed partial class RingWindow
         layout.Children.Add(new Image { Source = new DrawingImage(visual.Drawing) });
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         string label = center == null ? (busy && last == default ? "…" : "—") : QuotaState.Percent(Value(center),size < 50);
-        stack.Children.Add(Text(label, label.Length >= 4 ? 16 : size < 50 ? 24 : 20, Ink, true));
-        if (size >= 50 && center != null)
+        double font = size <= 32 ? (rows.Length == 2 ? Math.Max(8.5,size*(label.Length>2?.32:.4)) :
+            Math.Max(10,size*(label.Length>2?.38:.48))) : size*(rows.Length == 2 ? .26 : label.Length>4 ? .245 : .29);
+        var digits = Text(label,font*76/size,Ink,true);
+        Typography.SetNumeralAlignment(digits,FontNumeralAlignment.Tabular);
+        stack.Children.Add(new Viewbox { MaxWidth = rows.Length == 2 ? 52 : 59, StretchDirection = StretchDirection.DownOnly, Child = digits });
+        if (size > 32)
         {
-            var sub = Text(debug ? L("debug.badge") : center.Minutes == 300 ? L("ring.caption.fiveHours",Metric) : rows.Length == 2 ? L("ring.caption.week",Metric) : Metric, 10, Soft, true);
+            var caption = debug ? L("debug.badge") : center == null ?
+                L(network.Offline ? "caption.offline" : Stale || Selected.Any(x=>x.Reset<=Now) ? "caption.stale" :
+                    busy ? "caption.loading" : status == "status.timeout" ? "caption.timeout" :
+                    status == "status.missingCLI" ? "caption.notConnected" : "caption.unknown") :
+                center.Minutes == 300 ? L("ring.caption.fiveHours",Metric) :
+                rows.Length == 2 ? L("ring.caption.week",Metric) : Metric;
+            var sub = Text(caption,10,Soft,true);
+            sub.MaxWidth = 46;
             sub.HorizontalAlignment = HorizontalAlignment.Center;
             stack.Children.Add(sub);
         }
-        foreach (TextBlock t in stack.Children) t.TextAlignment = TextAlignment.Center;
+        digits.TextAlignment = TextAlignment.Center;
         layout.Children.Add(stack);
         face.Children.Add(new Viewbox { Child = layout });
         string tip = Invalid ? State : string.Join("\n", Slots.Select(q =>
@@ -133,7 +154,10 @@ sealed partial class RingWindow
             $"{Period(q)}  {Metric} {Percent(q)}  ·  " + (q.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"))));
         face.ToolTip = tip;
         if (p.Tray || smoke) TrayIcon(center);
-        var trayTip = "CodexRing\n" + tip;
+        var trayTip = !p.Number ? "CodexRing" : "CodexRing\n" + string.Join(" | ",rows.Select(q =>
+            $"{Period(q)} {Metric} {Percent(q)}")) + (Invalid ? "\n" + State : "");
+        System.Windows.Automation.AutomationProperties.SetName(face,tip +
+            (rows.Length == 2 ? "\n"+L("settings.ring.center")+" "+Period(center ?? (p.Center == 1 ? rows[^1] : rows[0])) : ""));
         tray.Text = trayTip[..Math.Min(127,trayTip.Length)];
         tray.Visible = p.Tray && !smoke;
 

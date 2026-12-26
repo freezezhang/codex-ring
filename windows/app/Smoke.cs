@@ -20,7 +20,15 @@ sealed partial class RingWindow
                 Translate();
                 if (!strings.ContainsKey("settings.windowTitle")) throw new InvalidDataException(language);
             }
+            var prefs = Preferences.Decode("{}");
+            if (prefs.Hours || !prefs.Week || prefs.Center != 0 || prefs.Minutes != 1 || prefs.Days != 7 ||
+                prefs.Size != 64 || prefs.Day != 7 || !prefs.AutoHide) throw new InvalidOperationException("Defaults");
+            var old = Preferences.Decode("""{"Size":76,"Theme":15,"Minutes":5,"Day":1,"Days":0,"Center":"old","Pool":"a/primary"}""");
+            if (old.Size != 76 || old.Theme != 0 || old.Minutes != 5 || old.Day != 1 || old.Days != 0 ||
+                old.Center != 0 || old.Pool != "a") throw new InvalidOperationException("Legacy settings");
             p.Language = "zh-Hans";
+            p.Hours = true;
+            p.Center = 2;
             Translate();
             data = new(new() { ["codex"] = [new(10080,38,Now.AddDays(4)), new(300,77,Now.AddHours(2))] },
                 "demo@example.com","prolite",2,[Now.AddHours(18), Now.AddDays(3)]);
@@ -33,8 +41,8 @@ sealed partial class RingWindow
             costFetched = Now;
             billing = BillingPeriod.At(Now,p.Day,TimeZoneInfo.Local);
             Apply();
-            CheckQuotaPresentation();
             Show();
+            CheckQuotaPresentation();
             SavePreview(face,"ring");
             SavePreview((FrameworkElement)strip.Content,"strip");
             Settings();
@@ -46,12 +54,18 @@ sealed partial class RingWindow
                 SavePreview((FrameworkElement)settings!.Content,"settings"+page);
             }
             TogglePanel(null);
-            SavePreview((FrameworkElement)panel!.Content,"panel");
+            if (panel == null || compact || details?.Children.Count != 3) throw new InvalidOperationException("Full panel");
+            var quotaCard = details.Children[1];
+            for (int i=0; i<60; i++) PanelTick();
+            if (quotaCard != details.Children[1]) throw new InvalidOperationException("Rebuilt on tick");
+            SavePreview((FrameworkElement)panel.Content,"panel");
             panel.Close();
             if (panel != null) throw new InvalidOperationException("Panel did not close");
             dismissed = default;
             TogglePanel(this);
             if (panel == null) throw new InvalidOperationException("Compact panel did not open");
+            if (!compact || details?.Children.Count != 1) throw new InvalidOperationException("Compact contents");
+            SavePreview((FrameworkElement)panel.Content,"compact");
             panel.Close();
             settings!.Close();
             Settings();
@@ -91,6 +105,10 @@ sealed partial class RingWindow
         data = original;
         last = received = Now;
         status = "status.available";
+        p.Number = false;
+        Draw();
+        if (tray.Text != "CodexRing") throw new InvalidOperationException("Hidden tray numbers");
+        p.Number = true;
         p.Center = originalCenter;
         p.Hours = originalHours;
         costStatus = "api.status.connected";

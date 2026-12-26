@@ -42,6 +42,8 @@ public record Quota(int Minutes, double? Used, DateTimeOffset? Reset)
 public record Snapshot(Dictionary<string, Quota[]> Pools, string Email, string Plan, int Count, DateTimeOffset[] Cards)
 {
     public static Snapshot Empty => new(new(), "", "", 0, []);
+    public bool CountKnown { get; init; } = true;
+    public int MissingDates { get; init; }
     public Dictionary<string,string> Labels { get; } = new();
     public static string Normalize(string key) =>
         key.EndsWith("/primary",StringComparison.Ordinal) || key.EndsWith("/secondary",StringComparison.Ordinal)
@@ -73,11 +75,14 @@ public record Snapshot(Dictionary<string, Quota[]> Pools, string Email, string P
                 if (long.TryParse(card["expiresAt"]?.ToString(), out var epoch) && epoch is > 0 and < 253402300800)
                     dates.Add(DateTimeOffset.FromUnixTimeSeconds(epoch));
             }
-        if (int.TryParse(cards?["availableCount"]?.ToString(), out var total) && total >= 0) count = total;
+        int missing = count - dates.Count;
+        bool known = cards?["availableCount"] is JsonValue counter && counter.TryGetValue<int>(out var total) &&
+            total is >= 0 and < 1000000000;
+        if (known) count = cards!["availableCount"]!.GetValue<int>();
         string email = account?["email"]?.ToString().Trim() ?? "";
         if (email.Length > 320 || email.Any(char.IsControl)) email = "";
         var plan = account?["type"]?.ToString() == "chatgpt" ? account["planType"]?.ToString().ToLowerInvariant() : null;
-        var result = new Snapshot(pools,email,plan ?? "",count,dates.Order().ToArray());
+        var result = new Snapshot(pools,email,plan ?? "",count,dates.ToArray()) { CountKnown = known, MissingDates = missing };
         foreach (var key in pools.Keys)
         {
             var label = (response?["rateLimitsByLimitId"]?[key] ?? response?["rateLimits"])?["limitName"]?.ToString();

@@ -228,8 +228,10 @@ sealed partial class RingWindow
                     Pick("settings.ring.center",[L("period.week.short"),L("period.fiveHours.short"),L("settings.ring.center.lower")],p.Center,i => p.Center = i);
                 else
                     Row("settings.ring.center", Text(L("settings.ring.center.automatic",Period(Selected[0])),14,Soft));
-                Options("settings.ring.size",[26,32,56,64,76],p.Size,n => p.Size = n);
-                Switch("menu.pin",p.Locked,v => p.Locked = v);
+                int[] sizes = [26,32,56,64,76];
+                Pick("settings.ring.size",new[] { "avatar","tiny","small","compact","large" }
+                    .Select(k => L("settings.ring.size."+k)).ToArray(), Array.IndexOf(sizes,p.Size), i => p.Size = sizes[i]);
+                Switch("menu.pin",p.Locked || p.Overlay,v => p.Locked = v,!p.Overlay);
                 Switch("settings.ring.autoHide",p.AutoHide,v => p.AutoHide = v,!p.Follow && !p.Overlay);
                 Switch("settings.ring.animations",p.Motion,v => p.Motion = v);
                 Section("Codex");
