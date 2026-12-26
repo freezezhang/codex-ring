@@ -75,6 +75,8 @@ sealed partial class RingWindow
         Local("controlMissing","Following · control unavailable","普通跟随，未找到用量按钮","一般跟隨，找不到用量按鈕","追従中 · 使用量ボタンなし","일반 추적 · 사용량 버튼 없음");
         Local("pressFailed","Could not open usage","无法打开用量菜单","無法開啟用量選單","使用量を開けません","사용량을 열 수 없음");
         Local("accessMissing","Access unavailable","无法访问 Codex 控件","無法存取 Codex 控制項","アクセスできません","접근할 수 없음");
+        Local("copyDetails","Copy diagnostics","复制诊断信息","複製診斷資訊","診断情報をコピー","진단 정보 복사");
+        Local("copyFailed","Clipboard unavailable","剪贴板不可用","剪貼簿無法使用","コピーできません","복사할 수 없음");
         Local("loginRegistered","Registered at sign-in","已注册启动项","已註冊啟動項","スタートアップに登録済み","시작 앱에 등록됨");
         Local("loginBlocked","Disabled in Windows","已在 Windows 中禁用","已在 Windows 停用","Windows で無効","Windows에서 사용 안 함");
         Local("loginMoved","Path changed. Enable again.","程序路径已变更，请重新开启","程式路徑已變更，請重新啟用","パスが変わりました。再度有効にしてください","경로 변경됨. 다시 켜세요");

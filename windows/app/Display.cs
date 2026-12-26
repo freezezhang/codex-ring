@@ -15,16 +15,40 @@ sealed partial class RingWindow
 {
     bool dark;
     static SolidColorBrush B(string hex) => new((Color)ColorConverter.ConvertFromString("#" + hex));
-    Brush Ink => B(dark ? "F2F5FB" : "182333");
-    Brush Soft => B(dark ? "A7B3C7" : "556579");
-    Brush Back => B(dark ? "171C25" : "F3F6FA");
-    Brush Paper => B(dark ? "232B37" : "FFFFFF");
-    Brush Line => B(dark ? "354050" : "E1E7EF");
-    Brush Accent => B(dark ? "73C8FF" : "006AC6");
-    Brush Tint => B(dark ? "233E59" : "DCEEFF");
+    bool Contrast => SystemParameters.HighContrast;
+    Brush Ink => Contrast ? SystemColors.WindowTextBrush : B(dark ? "F2F5FB" : "182333");
+    Brush Soft => Contrast ? SystemColors.WindowTextBrush : B(dark ? "A7B3C7" : "556579");
+    Brush Back => Contrast ? SystemColors.WindowBrush : B(dark ? "171C25" : "F3F6FA");
+    Brush Paper => Contrast ? SystemColors.WindowBrush : B(dark ? "232B37" : "FFFFFF");
+    Brush Line => Contrast ? SystemColors.ControlBrush : B(dark ? "354050" : "E1E7EF");
+    Brush Accent => Contrast ? SystemColors.HotTrackBrush : B(dark ? "73C8FF" : "006AC6");
+    Brush Tint => Contrast ? SystemColors.ControlBrush : B(dark ? "233E59" : "DCEEFF");
     Brush Hue(double used) => B((used,dark) switch {
         (>=90,true) => "F2727D", (>=80,true) => "F4A24D", (>=70,true) => "F2CE58", (_,true) => "69B5F6",
         (>=90,false) => "C44252", (>=80,false) => "C56816", (>=70,false) => "A87900", _ => "2678B8" });
+    void ThemeMenu(ContextMenu menu,MenuItem item)
+    {
+        menu.Background=Paper;
+        menu.Foreground=Ink;
+        item.Foreground=Ink;
+        item.Background=Paper;
+    }
+
+    void ThemeField(Control field)
+    {
+        field.Foreground=Ink;
+        field.Background=Paper;
+        field.BorderBrush=Soft;
+        if (field is ComboBox combo)
+        {
+            combo.Resources[SystemColors.WindowBrushKey]=Paper;
+            combo.Resources[SystemColors.WindowTextBrushKey]=Ink;
+            combo.Resources[SystemColors.ControlBrushKey]=Paper;
+            combo.ItemContainerStyle=new Style(typeof(ComboBoxItem)) {
+                Setters = { new Setter(ForegroundProperty,Ink),new Setter(BackgroundProperty,Paper) } };
+        }
+    }
+
     void SetTheme()
     {
         dark = p.Theme == 2 || p.Theme == 0 && Registry.GetValue(

@@ -83,7 +83,7 @@ sealed partial class RingWindow
     }
 
     bool CanTuck => edge >= 0 && p.AutoHide && !p.Follow && !p.Overlay && !moving &&
-        !menuOpen && panel == null && settings == null && !face.IsMouseOver && IsVisible;
+        !menuOpen && panel == null && settings == null && debugWindow == null && !face.IsMouseOver && IsVisible;
 
     void ScheduleTuck()
     {

@@ -86,17 +86,42 @@ sealed partial class RingWindow
         if (result.Changed) p.Save();
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SetWindowLongPtrW")]
+    static extern IntPtr SetWindowStyle(IntPtr hwnd,int index,IntPtr style);
+    readonly System.Collections.Generic.List<Window> celebrations = new();
+
+    void DismissCelebration()
+    {
+        foreach (var window in celebrations.ToArray()) window.Close();
+    }
+
     void Celebrate()
     {
-        if (!SystemParameters.ClientAreaAnimation || smoke) return;
-        var area = SystemParameters.WorkArea;
+        if (celebrations.Count!=0 || !SystemParameters.ClientAreaAnimation || smoke || debug) return;
+        foreach (var screen in Forms.Screen.AllScreens)
+        {
+            var b=screen.Bounds;
+            var dpi=VisualTreeHelper.GetDpi(this);
+            PlayCelebration(new Rect(b.X/dpi.DpiScaleX,b.Y/dpi.DpiScaleY,b.Width/dpi.DpiScaleX,b.Height/dpi.DpiScaleY));
+        }
+    }
+
+    void PlayCelebration(Rect area)
+    {
         var canvas = new Canvas { IsHitTestVisible = false };
         var w = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true,
             Background = Brushes.Transparent, ShowActivated = false, Topmost = true, ShowInTaskbar = false,
             Left = area.Left, Top = area.Top, Width = area.Width, Height = area.Height,
             Content = canvas, IsHitTestVisible = false, ResizeMode = ResizeMode.NoResize };
+        w.SourceInitialized += (_,_) => {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            SetWindowStyle(hwnd,-20,new IntPtr((long)GetWindowStyle(hwnd,-20)|0x080000A0));
+        };
+        w.Closed += (_,_) => celebrations.Remove(w);
+        celebrations.Add(w);
         w.Show();
-        for (int i = 0; i < 100; i++)
+        int count=(int)Math.Clamp(area.Width*area.Height/3600,426,800);
+        for (int i = 0; i < count; i++)
         {
             var spin = new RotateTransform();
             var chip = Box(new Grid(),B(colors[i%colors.Length]),2,0);
@@ -111,7 +136,7 @@ sealed partial class RingWindow
             spin.BeginAnimation(RotateTransform.AngleProperty,new DoubleAnimation(0,Random.Shared.Next(180,900),seconds));
         }
         var fade = new DoubleAnimation(1,0,TimeSpan.FromSeconds(3)) { AccelerationRatio = 1 };
-        fade.Completed += (_, _) => w.Close();
+        fade.Completed += (_, _) => { if (w.IsVisible) w.Close(); };
         w.BeginAnimation(OpacityProperty,fade);
     }
 }

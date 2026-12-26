@@ -61,6 +61,7 @@ sealed partial class RingWindow
         action();
         Apply(true);
         BuildPage();
+        BuildDebug();
     }
 
     void Section(string key)
@@ -79,6 +80,7 @@ sealed partial class RingWindow
     void Row(string key, FrameworkElement element)
     {
         var label = Text(L(key));
+        if (element is TextBox or PasswordBox or ComboBox) ThemeField((Control)element);
         label.TextWrapping = TextWrapping.Wrap;
         label.Margin = new(0,0,12,0);
         var pair = Pair(label,element);
@@ -87,7 +89,8 @@ sealed partial class RingWindow
         pair.Margin = new(0,3,0,3);
         if (strings.TryGetValue(key+".help",out var tip) && !tip.Contains("Mac") && !tip.Contains("macOS"))
             pair.ToolTip = tip;
-        if (element is not TextBlock) System.Windows.Automation.AutomationProperties.SetName(element,L(key));
+        if (element is not TextBlock && string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(element)))
+            System.Windows.Automation.AutomationProperties.SetName(element,L(key));
         if (group.Children.Count > 0) group.Children.Add(new Border { Height = 1, Background = Line });
         group.Children.Add(pair);
     }
@@ -118,6 +121,7 @@ sealed partial class RingWindow
         {
             int choice = i;
             var item = new MenuItem { Header = labels[i], IsChecked = i == index };
+            ThemeMenu(menu,item);
             item.Click += (_, _) => Change(() => set(choice));
             menu.Items.Add(item);
         }
@@ -183,7 +187,7 @@ sealed partial class RingWindow
         scroll = new() { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         root.Children.Add(scroll);
         scroll.ScrollToVerticalOffset(offset);
-        body.Children.Add(Text(page == 7 ? L("debug.windowTitle") : L("settings.page."+pages[page]),25,Ink,true));
+        body.Children.Add(Text(L("settings.page."+pages[page]),25,Ink,true));
         planText = statusText = costText = overlayText = updateText = null;
         switch (page)
         {
@@ -271,15 +275,17 @@ sealed partial class RingWindow
                 Switch("settings.alerts.restored",p.Restored,v => p.Restored = v,p.Alerts);
                 Switch("alert.card.title",p.Expiry,v => p.Expiry = v,p.Alerts);
                 if (p.Alerts && p.Expiry) Options("settings.alerts.prediction.lead",Enumerable.Range(1,30).ToArray(),p.CardLead,n => p.CardLead = n,"duration.days");
-                Switch("settings.alerts.confetti",p.Confetti,v => p.Confetti = v);
+                Switch("settings.alerts.confetti",p.Confetti,v => { p.Confetti = v; if (!v) DismissCelebration(); });
                 Row("settings.alerts.confetti.preview",Button(L("settings.alerts.confetti.preview"),Celebrate));
                 break;
             case 6:
                 Section("about.windowTitle");
                 var logo = Button(new Image { Source = Icon, Width = 56, Height = 56 }, () => {
-                    if (++taps >= 5) { page = 7; BuildPage(); }
+                    if (++taps >= 5) { taps=0; ShowDebug(); }
                 });
                 logo.Background = Brushes.Transparent;
+                logo.ToolTip = L("about.icon.a11y");
+                System.Windows.Automation.AutomationProperties.SetName(logo,L("about.icon.a11y"));
                 Row("CodexRing  ·  " + L("about.version",Version) + "  Windows",logo);
                 Row("about.projectHome",Button("freezezhang/codex-ring  ↗",() => Browse("")));
                 Section("updates.section");
@@ -288,19 +294,6 @@ sealed partial class RingWindow
                     Switch("updates.automaticInstall",p.Install,v => p.Install = v,p.Updates);
                 updateText = Text(updateStatus);
                 group.Children.Add(Pair(updateText,Button(L("updates.check"),() => _ = CheckUpdates(true)),8));
-                break;
-            case 7:
-                Section("debug.used.section");
-                Switch("debug.enable",debug,SetDebug);
-                void SliderRow(string key, double value, Action<double> set)
-                {
-                    var slider = new Slider { Minimum = 0, Maximum = 100, Value = value, IsEnabled = debug,
-                        Width = 240, IsSnapToTickEnabled = true, AutoToolTipPlacement = System.Windows.Controls.Primitives.AutoToolTipPlacement.TopLeft };
-                    slider.ValueChanged += (_, _) => { set(slider.Value); Draw(); UpdatePanel(); };
-                    Row(key,slider);
-                }
-                SliderRow("debug.used.week",week,v => week = v);
-                SliderRow("debug.used.fiveHours",hours,v => hours = v);
                 break;
         }
         UpdateStatus();

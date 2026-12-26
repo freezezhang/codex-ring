@@ -154,11 +154,12 @@ sealed partial class RingWindow
                     new[]{Hue(72),Hue(85),Hue(95),Hue(95),Soft}.Select(b=>b.ToString())),"T07 rolling boundaries");
             var end = All[1].Reset;
             var before = ResetText(All[1]);
+            Check(HoverText().Contains(before),"D01 initial tooltip");
             var first = details!.Children[0];
             Check(Lines().Contains(before),"D01 initial");
             for (int i=0;i<60;i++) { testTime = Now.AddSeconds(1); PanelTick(); }
             Check(All[1].Reset == end && !Lines().Contains(before) && Lines().Contains(ResetText(All[1])) &&
-                first == details.Children[0],"D01/U10 +60s");
+                HoverText().Contains(ResetText(All[1])) && first == details.Children[0],"D01/U10 +60s");
         }
         TogglePanel(this);
         Check(panel==null && clockUpdates.Count==0,"U04 same anchor closes");
@@ -216,6 +217,19 @@ sealed partial class RingWindow
 
     void CheckSettingsState()
     {
+        foreach (var language in codes)
+        {
+            p.Language=language;
+            Translate();
+            page=5;
+            BuildPage();
+            Check(settings!.Title==L("settings.windowTitle") &&
+                MakeMenu().Items.OfType<MenuItem>().First().Header.ToString()==L("menu.refreshNow") &&
+                !L("a11y.ring.presentation","1","2","3","4","5").Contains('@') &&
+                !Duration(TimeSpan.FromMinutes(5)).Contains('@'),"S05 language "+language);
+        }
+        p.Language="zh-Hans";
+        Translate();
         var corrupted = Preferences.Decode("""{"Language":"bad","Theme":12,"Size":-1,"X":-1050.5,"Hours":true,"CardLead":60}""");
         Check(corrupted.Language=="" && corrupted.Theme==0 && corrupted.Size==64 && corrupted.X==-1050.5 &&
             corrupted.Hours && corrupted.CardLead==30 && Preferences.Decode("{bad").Week,"S04 recovery");

@@ -220,6 +220,7 @@ sealed partial class RingWindow : Window
         void Add(string key, Action action, bool check = false, bool enabled = true)
         {
             var item = new MenuItem { Header = L(key), IsChecked = check, IsEnabled = enabled };
+            ThemeMenu(menu,item);
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
@@ -250,6 +251,7 @@ sealed partial class RingWindow : Window
         tracking.Stop();
         tuckTimer.Stop();
         NetworkChange.NetworkAvailabilityChanged -= AvailabilityChanged;
+        DismissCelebration();
         stop.Cancel();
         network.Dispose();
         foreach (var icon in new[] { tray, hoursTray })
@@ -301,6 +303,7 @@ sealed partial class RingWindow : Window
         identityRead = null;
         reminders.Reset();
         debug = value;
+        if (debug) DismissCelebration();
         debugReset = Now.AddHours(1);
         if (!value)
         {
@@ -322,6 +325,7 @@ sealed partial class RingWindow : Window
 
     void Tick()
     {
+        UpdateDiagnostics();
         if (hover.IsOpen) hover.Content = HoverText();
         if (Signature != presented) Present();
         if (!debug && !busy && !network.Offline && (quota.Due(Now) || Now >= next))
@@ -330,7 +334,7 @@ sealed partial class RingWindow : Window
         {
             bool previous = dark;
             SetTheme();
-            if (previous != dark) { Apply(); if (page != 4) BuildPage(); }
+            if (previous != dark) { Apply(); BuildPage(); BuildDebug(); }
         }
         if (!debug && Now >= identityDue) _ = RefreshIdentity();
         if (p.Costs && Now >= costsDue) _ = FetchCosts();

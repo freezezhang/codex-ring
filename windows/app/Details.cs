@@ -211,6 +211,8 @@ sealed partial class RingWindow
     void UpdatePanel()
     {
         if (details == null) return;
+        var scroll = LogicalTreeHelper.GetParent(details) as ScrollViewer;
+        double position = scroll?.VerticalOffset ?? 0;
         clockUpdates.Clear();
         lastCostCurrent = CostCurrent;
         details.Children.Clear();
@@ -301,6 +303,7 @@ sealed partial class RingWindow
         }
         Card(s);
         if (!compact && p.Costs && hasKey) Card(CostCard());
+        if (position>0) scroll?.ScrollToVerticalOffset(position);
         PanelTick();
     }
 }

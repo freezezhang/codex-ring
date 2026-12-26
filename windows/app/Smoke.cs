@@ -75,13 +75,21 @@ sealed partial class RingWindow
             CheckPositioning();
             Settings();
             CheckSettingsState();
-            for (page = 0; page <= 7; page++)
+            for (page = 0; page < pages.Length; page++)
             {
                 p.Theme = page == 2 ? 2 : 1;
                 SetTheme();
                 BuildPage();
                 SavePreview((FrameworkElement)settings!.Content,"settings"+page);
             }
+            page = 6;
+            showDiagnostics = true;
+            ShowDebug();
+            Check(Descendants<Slider>(debugWindow!).Count()==2 && Descendants<CheckBox>(debugWindow!).Count()==4 &&
+                Descendants<TextBox>(debugWindow!).Count()==3,"D03 debug controls");
+            Check(debugWindow?.IsVisible == true && !DiagnosticText().Contains("example.com"),"D03 separate diagnostics");
+            SavePreview((FrameworkElement)debugWindow!.Content,"debug");
+            debugWindow.Close();
             TogglePanel(null);
             if (panel == null || compact || details?.Children.Count != 3) throw new InvalidOperationException("Full panel");
             var quotaCard = details.Children[1];
