@@ -84,6 +84,8 @@ sealed partial class RingWindow
     {
         void Local(string key,string en,string zh,string tw,string ja,string ko) =>
             strings[key] = language switch { "zh-Hans"=>zh,"zh-Hant"=>tw,"ja"=>ja,"ko"=>ko,_=>en };
+        Local("settings.panel.resetStyle","Ring tooltip reset time","圆环悬停重置时间","圓環懸停重置時間","リングのツールチップのリセット時刻","링 툴팁 재설정 시간");
+        Local("settings.panel.resetStyle.help","Applies to ring tooltips and screen reader descriptions only.","仅影响圆环悬停提示和屏幕朗读。","僅影響圓環懸停提示和螢幕朗讀。","リングのツールチップと読み上げのみに適用されます。","링 툴팁과 화면 읽기 설명에만 적용됩니다.");
         Local("previewBoth","Preview both tray icons","预览双周期托盘图标","預覽雙週期系統匣圖示","両方のトレイアイコンをプレビュー","두 트레이 아이콘 미리 보기");
         Local("previewBoth.help","Only while this debug window is open","仅在调试窗口打开时生效，不更改显示偏好","僅在偵錯視窗開啟時生效","このデバッグ画面を閉じると元に戻ります","디버그 창을 닫으면 복원됩니다");
         Local("focusRing","Focus ring","聚焦圆环","聚焦圓環","リングにフォーカス","링에 포커스");

@@ -407,7 +407,7 @@ sealed partial class RingWindow
                     UpdatePanel();
                     panel.UpdateLayout();
                     Check(Descendants<TextBlock>(accountHeader!).Any(t=>t.Text==L("panel.account")) &&
-                        Descendants<TextBlock>(details!).Any(t=>t.Text==ResetText(Slots[0])),
+                        Descendants<TextBlock>(details!).Any(t=>t.Text==L("reset.at",Beijing(Slots[0].Reset!.Value))),
                         "Popover localization "+code);
                     if (code=="en") SavePreview((FrameworkElement)panel.Content,"week-en",2);
                 }
@@ -417,6 +417,7 @@ sealed partial class RingWindow
             panel.Close();
             identity=data;
         }
+        CheckPanelResetTimes();
         (data,identity,p.Used,p.Ticks,p.Costs,p.Theme,testTime,received,last)=saved;
         dismissed=default;
         Apply();

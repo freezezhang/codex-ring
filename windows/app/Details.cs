@@ -43,8 +43,21 @@ sealed partial class RingWindow
             > 0 => L("unit.minutes",minutes), _ => L("pace.duration.underMinute")
         });
     }
-    string ResetText(Quota q) => q.Reset is not { } end ? L("reset.timeMissing") : end <= Now ?
-        L("reset.waiting") : p.Absolute ? L("reset.at", Beijing(end)) : L("reset.countdown", Duration(end-Now));
+    enum ResetSurface { RingHint, TrayPanel, RingPanel }
+
+    string ResetText(Quota q, ResetSurface surface = ResetSurface.RingHint)
+    {
+        if (q.Reset is not { } end) return L("reset.timeMissing");
+        var left = end - Now;
+        if (left <= TimeSpan.Zero) return L("reset.waiting");
+        bool showDate = surface switch {
+            ResetSurface.TrayPanel => left >= TimeSpan.FromDays(1),
+            ResetSurface.RingPanel => false,
+            _ => p.Absolute
+        };
+        return showDate ? L("reset.at",Beijing(end)) :
+            L("reset.countdown",Duration(left, surface == ResetSurface.TrayPanel));
+    }
 
     Grid Pair(UIElement left, UIElement right, int top = 0)
     {
@@ -283,7 +296,7 @@ sealed partial class RingWindow
             s.Children.Add(info);
             void UpdateQuota()
             {
-                reset.Text = ResetText(q);
+                reset.Text = ResetText(q, compact ? ResetSurface.RingPanel : ResetSurface.TrayPanel);
                 var pace = CurrentPace();
                 info.Visibility = pace == null ? Visibility.Collapsed : Visibility.Visible;
                 if (pace == null) return;

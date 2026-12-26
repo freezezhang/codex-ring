@@ -309,6 +309,43 @@ sealed partial class RingWindow
         dismissed=default;
     }
 
+    void CheckPanelResetTimes()
+    {
+        var original = (testTime,p.Absolute);
+        p.Theme=2;
+        SetTheme();
+        var end=Slots.Single().Reset!.Value;
+        foreach (bool absolute in new[]{false,true})
+        foreach (var source in new Window?[]{null,this})
+        {
+            p.Absolute=absolute;
+            testTime=original.testTime;
+            dismissed=default;
+            TogglePanel(source);
+            var expected = source==null ? L("reset.at",Beijing(end)) : L("reset.countdown",Duration(end-Now));
+            var text=Descendants<TextBlock>(details!).Single(t=>t.Text==expected);
+            var color=text.Foreground;
+            Check(color.ToString()==PanelSecondary.ToString(),"Natural reset neutral color");
+            if (absolute && compact) SavePreview((FrameworkElement)panel!.Content,"ring-countdown",2);
+            void At(TimeSpan left,string value)
+            {
+                testTime=end-left;
+                PanelTick();
+                Check(text.Text==value && text.Foreground==color,"Natural reset "+source?.Title+" "+left);
+            }
+            var day=TimeSpan.FromDays(1);
+            At(day,compact ? L("reset.countdown",Duration(day)) : L("reset.at",Beijing(end)));
+            var shortTime=day-TimeSpan.FromSeconds(1);
+            At(shortTime,L("reset.countdown",Duration(shortTime,true)));
+            if (!absolute && !compact) SavePreview((FrameworkElement)panel!.Content,"tray-countdown",2);
+            At(TimeSpan.FromSeconds(30),L("reset.countdown",Duration(TimeSpan.FromSeconds(30),!compact)));
+            At(TimeSpan.Zero,L("reset.waiting"));
+            panel!.Close();
+        }
+        (testTime,p.Absolute)=original;
+        dismissed=default;
+    }
+
     void CheckPanels()
     {
         string[] Lines() => Descendants<TextBlock>(details!).Select(t=>t.Text).ToArray();
@@ -330,8 +367,9 @@ sealed partial class RingWindow
                 cards.Select(t=>t.Foreground.ToString()).SequenceEqual(
                     new[]{PanelHue(72),PanelHue(85),PanelHue(95),PanelHue(95),PanelSecondary}.Select(b=>b.ToString())),"T07 rolling boundaries");
             var end = All[1].Reset;
-            var before = ResetText(All[1]);
-            Check(HoverText().Contains(before),"D01 initial tooltip");
+            string FiveHourLabel() => L("reset.countdown",Duration(end!.Value-Now,!compact));
+            var before = FiveHourLabel();
+            Check(HoverText().Contains(ResetText(All[1])),"D01 initial tooltip");
             var first = details!.Children[0];
             panel!.MaxHeight=210;
             panel.UpdateLayout();
@@ -344,7 +382,7 @@ sealed partial class RingWindow
             for (int i=0;i<60;i++) { testTime = Now.AddSeconds(1); PanelTick(); }
             panel.UpdateLayout();
             Check(Math.Abs(offset-viewer.VerticalOffset)<1,"U10 retained scroll");
-            Check(All[1].Reset == end && !Lines().Contains(before) && Lines().Contains(ResetText(All[1])) &&
+            Check(All[1].Reset == end && !Lines().Contains(before) && Lines().Contains(FiveHourLabel()) &&
                 HoverText().Contains(ResetText(All[1])) && first == details.Children[0],"D01/U10 +60s");
         }
         TogglePanel(this);
