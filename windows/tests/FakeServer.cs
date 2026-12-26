@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -41,10 +42,12 @@ static class FakeServer
         Task<Snapshot> Run(string scenario,CancellationToken token = default)
         {
             var info = AppServer.StartInfo(Environment.ProcessPath!);
+            // Launch the fixture with the same runtime as its parent, including a repo-local SDK.
+            var runtime = new DirectoryInfo(RuntimeEnvironment.GetRuntimeDirectory());
+            info.Environment["DOTNET_ROOT"] = runtime.Parent!.Parent!.Parent!.FullName;
+            if (Path.GetFileNameWithoutExtension(info.FileName).Equals("dotnet",StringComparison.OrdinalIgnoreCase))
+                info.Arguments = $"\"{typeof(FakeServer).Assembly.Location}\" " + info.Arguments;
             info.Arguments += " " + scenario;
-            // This test executable, unlike the real Codex CLI, needs the repository-local runtime.
-            if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is {} sdk)
-                info.Environment["DOTNET_ROOT"] = sdk;
             return AppServer.Read(info,scenario.StartsWith("account",StringComparison.Ordinal),token);
         }
         const string marker = "CODEXRING_TEST_SENTINEL";
