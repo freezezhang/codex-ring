@@ -118,7 +118,11 @@ sealed partial class RingWindow
         panel.Top = work.Top;
         panel.Show();
         panel?.Activate();
-        if (!compact && !smoke && p.Costs && CostsNeeded) _ = FetchCosts();
+        if (!compact)
+        {
+            _ = RefreshIdentity();
+            if (p.Costs && CostsNeeded) _ = FetchCosts();
+        }
     }
 
     void FitPanel()
@@ -205,7 +209,7 @@ sealed partial class RingWindow
         if (!compact)
         {
             var account = new StackPanel();
-            var email = Text(debug ? L("debug.badge") : data.Email == "" ? L("panel.account.missing") : data.Email,14,Ink,true);
+            var email = Text(debug ? L("debug.badge") : identity.Email == "" ? L("panel.account.missing") : identity.Email,14,Ink,true);
             email.ToolTip = email.Text;
             account.Children.Add(Pair(email, Text("  " + Plan,13,Accent,true)));
             account.Children.Add(Text(last == default ? L("common.neverRefreshed") :

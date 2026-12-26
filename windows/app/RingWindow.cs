@@ -28,7 +28,11 @@ sealed partial class RingWindow : Window
     Snapshot data = Snapshot.Empty;
     string status = "status.loading";
     DateTimeOffset last, next, received, debugReset;
-    readonly QuotaState quota = new();
+    QuotaState quota = new();
+    Snapshot identity = Snapshot.Empty;
+    DateTimeOffset identityDue;
+    Task? identityRead;
+    bool identityKnown;
     readonly Connectivity network = new();
     CancellationTokenSource? query;
     DateTimeOffset Now => DateTimeOffset.Now;
@@ -57,10 +61,10 @@ sealed partial class RingWindow : Window
     string Period(Quota q) => L(q.Minutes == 300 ? "period.fiveHours.short" : "period.week.short");
     double Value(Quota q) => p.Used ? q.Used!.Value : 100 - q.Used!.Value;
     string Percent(Quota q) => q.Used == null ? "—" : QuotaState.Percent(Value(q));
-    string Plan => data.Plan switch {
+    string Plan => identity.Plan switch {
         "pro" => "Pro 200", "prolite" => "Pro 100", "promax" => "Pro 500",
         "self_serve_business_prolite" => "Business Premium", "" => L("panel.plan.missing"),
-        _ => char.ToUpperInvariant(data.Plan[0]) + data.Plan[1..]
+        _ => char.ToUpperInvariant(identity.Plan[0]) + identity.Plan[1..]
     };
     static string Version => typeof(RingWindow).Assembly.GetName().Version!.ToString(3);
 
@@ -207,6 +211,7 @@ sealed partial class RingWindow : Window
         CancelQuota();
         reminders.Reset();
         CancelCosts();
+        identityRead = null;
         if (offline)
         {
             status = "status.offline";
@@ -260,18 +265,67 @@ sealed partial class RingWindow : Window
             SetTheme();
             if (previous != dark) { Apply(); if (page != 4) BuildPage(); }
         }
+        if (!debug && Now >= identityDue) _ = RefreshIdentity();
         if (p.Costs && Now >= costsDue) _ = FetchCosts();
         if (p.Updates && Now >= updateDue) _ = CheckUpdates();
         PanelTick();
         UpdateStatus();
     }
 
-    void ManualRefresh() { _ = Refresh(); _ = FetchCosts(); }
+    void ManualRefresh()
+    {
+        if (!busy) _ = RefreshIdentity(true);
+        _ = Refresh();
+        _ = FetchCosts();
+    }
+
+    Task RefreshIdentity(bool force = false)
+    {
+        if (smoke || debug || network.Offline || stop.IsCancellationRequested) return Task.CompletedTask;
+        if (identityRead is { IsCompleted:false }) return identityRead;
+        if (!force && Now < identityDue) return Task.CompletedTask;
+        return identityRead = ReadIdentity();
+    }
+
+    async Task ReadIdentity()
+    {
+        using var scope = CancellationTokenSource.CreateLinkedTokenSource(stop.Token,network.Token);
+        Snapshot result;
+        try { result = await Task.Run(() => AppServer.FetchAccount(scope.Token)); }
+        catch (Exception)
+        {
+            if (!scope.IsCancellationRequested) identityDue = Now.AddMinutes(5);
+            return; // A transport failure is not a sign-out.
+        }
+        if (scope.IsCancellationRequested) return;
+        identityDue = Now.AddMinutes(5);
+        ApplyIdentity(result);
+    }
+
+    void ApplyIdentity(Snapshot result)
+    {
+        bool switched = identityKnown && result.Email != identity.Email;
+        identity = result;
+        identityKnown = true;
+        if (switched)
+        {
+            CancelQuota();
+            quota = new();
+            data = Snapshot.Empty;
+            last = received = default;
+            reminders.Reset();
+            status = "status.loading";
+            _ = Refresh();
+        }
+        Present();
+        if (planText != null) planText.Text = Plan;
+    }
 
     async Task Refresh()
     {
         if (busy || debug || smoke || network.Offline || stop.IsCancellationRequested) return;
         using var source = CancellationTokenSource.CreateLinkedTokenSource(stop.Token,network.Token);
+        var account = RefreshIdentity();
         query = source;
         busy = true;
         quota.Requested(Now);
@@ -294,11 +348,12 @@ sealed partial class RingWindow : Window
         status = result == null ? failure : "status.available";
         data = result ?? Snapshot.Empty;
         quota.Observe(data,p.Pool);
-        if (Live.Length != 0)
-        {
-            last = received;
-            Notify();
-        }
+        if (Live.Length != 0) last = received;
         Present();
+        // Only alerts need account-scoped deduplication. Never delay drawing the quota.
+        var pool = p.Pool;
+        await account;
+        if (!source.IsCancellationRequested && ReferenceEquals(result,data) && p.Pool == pool &&
+            Live.Length != 0) Notify();
     }
 }

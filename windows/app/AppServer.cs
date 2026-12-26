@@ -57,14 +57,24 @@ public static class AppServer
         return info;
     }
 
-    public static async Task<Snapshot> Fetch(CancellationToken stop)
+    public static Task<Snapshot> Fetch(CancellationToken stop) => Read(StartInfo(Locate()),false,stop);
+    public static Task<Snapshot> FetchAccount(CancellationToken stop) => Read(StartInfo(Locate()),true,stop);
+
+    internal static async Task<Snapshot> Read(ProcessStartInfo launch, bool accountOnly, CancellationToken stop)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        deadline.CancelAfter(TimeSpan.FromSeconds(18));
+        deadline.CancelAfter(TimeSpan.FromSeconds(accountOnly ? 12 : 18));
         var token = deadline.Token;
-        using var process = new Process { StartInfo = StartInfo(Locate()) };
+        using var process = new Process { StartInfo = launch };
         token.ThrowIfCancellationRequested();
         process.Start();
+        void Terminate()
+        {
+            try { if (!process.HasExited) process.Kill(true); }
+            catch (InvalidOperationException) { } // process exited during cancellation
+            catch (System.ComponentModel.Win32Exception) { }
+        }
+        using var cancel = token.Register(Terminate);
         try
         {
             _ = process.StandardError.BaseStream.CopyToAsync(Stream.Null, token);
@@ -79,7 +89,7 @@ public static class AppServer
                         continue;
                     }
                     if (message?["id"]?.ToString() != id.ToString()) continue;
-                    if (message["error"] != null) throw new InvalidDataException();
+                    if (message["error"] != null) throw new InvalidOperationException("Request unavailable");
                     return message["result"] as JsonObject ?? throw new InvalidDataException();
                 }
                 throw new EndOfStreamException();
@@ -88,25 +98,19 @@ public static class AppServer
             await input.WriteLineAsync("""{"id":1,"method":"initialize","params":{"clientInfo":{"name":"codex_quota_ring","title":"CodexRing","version":"development"}}}""");
             await Receive(1);
             await input.WriteLineAsync("""{"method":"initialized","params":{}}""");
-            await input.WriteLineAsync("""{"id":2,"method":"account/rateLimits/read","params":{}}""");
-            var limits = await Receive(2);
-            JsonNode? account = null;
-            try
-            {
-                await input.WriteLineAsync("""{"id":3,"method":"account/read","params":{"refreshToken":false}}""");
-                account = (await Receive(3))?["account"];
-            }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or OperationCanceledException)
-            {
-                // Account metadata is optional. Preserve valid quota data.
-            }
-            stop.ThrowIfCancellationRequested();
-            return Snapshot.Parse(limits, account);
+            await input.WriteLineAsync(accountOnly
+                ? """{"id":2,"method":"account/read","params":{"refreshToken":false}}"""
+                : """{"id":2,"method":"account/rateLimits/read","params":{}}""");
+            var result = await Receive(2);
+            token.ThrowIfCancellationRequested();
+            return accountOnly ? Snapshot.Parse(null,result?["account"]) : Snapshot.Parse(result,null);
         }
+        catch (Exception) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         finally
         {
-            process.StandardInput.Close();
-            if (!process.WaitForExit(500)) process.Kill(true);
+            try { process.StandardInput.Close(); }
+            catch (IOException) { }
+            if (!process.WaitForExit(500)) Terminate();
         }
     }
 }

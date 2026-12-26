@@ -75,8 +75,8 @@ sealed partial class RingWindow
     void Notify()
     {
         if (debug || smoke || Invalid) return;
-        var identity = data.Email + "|" + data.Resolve(p.Pool);
-        var account = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..16];
+        var context = identity.Email + "|" + data.Resolve(p.Pool);
+        var account = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(context)))[..16];
         var now = Now;
         bool restored = false;
         int originalCount = p.History.Count;

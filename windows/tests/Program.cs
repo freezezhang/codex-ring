@@ -4,6 +4,12 @@ using System.Text.Json.Nodes;
 using CodexRing;
 using System.Collections.Generic;
 
+if (args.FirstOrDefault() == "app-server")
+{
+    await FakeServer.Serve(args[1]);
+    return;
+}
+
 static Quota[] Parse(string json) => Quota.Parse(JsonNode.Parse(json));
 static void Check(bool condition)
 {
@@ -101,6 +107,7 @@ var credits = Snapshot.Parse(JsonNode.Parse("""{"rateLimitResetCredits":{"availa
 Expect("T06 partial credit details",credits.CountKnown && credits.Count == 4 && credits.MissingDates == 1 && credits.Cards.Length == 2 && credits.Cards[0] > credits.Cards[1]);
 Expect("T06 zero total",Snapshot.Parse(JsonNode.Parse("""{"rateLimitResetCredits":{"availableCount":0,"credits":[{"status":"available"}]}}"""),null) is {CountKnown:true,Count:0});
 await ParityTests.Run(Expect);
+await FakeServer.Test(Expect);
 if (failures.Count > 0) { Console.Error.WriteLine(string.Join("\n",failures)); Environment.ExitCode = 1; return; }
 using (var key = System.Security.Cryptography.ECDsa.Create())
 {
@@ -115,8 +122,8 @@ using (var key = System.Security.Cryptography.ECDsa.Create())
 Console.WriteLine("Quota, billing, reminder, process and signature checks passed");
 if (args.Contains("--live"))
 {
-    var snapshot = await AppServer.Fetch(default);
-    var live = snapshot.Select("");
+    var snapshot = await AppServer.FetchAccount(default);
+    var live = (await AppServer.Fetch(default)).Select("");
     Console.WriteLine($"Account present: {snapshot.Email.Length > 0}, plan present: {snapshot.Plan.Length > 0}");
     Console.WriteLine("Live windows (minutes): " + string.Join(", ", live.Select(q => q.Minutes)));
     Check(live.Length > 0);

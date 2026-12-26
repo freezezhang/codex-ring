@@ -48,6 +48,7 @@ sealed partial class RingWindow
             Translate();
             data = new(new() { ["codex"] = [new(10080,38,Now.AddDays(4)), new(300,77,Now.AddHours(2))] },
                 "demo@example.com","prolite",2,[Now.AddHours(18), Now.AddDays(3)]);
+            identity = data;
             last = received = Now;
             status = "status.available";
             p.Costs = true;
@@ -62,6 +63,7 @@ sealed partial class RingWindow
             SavePreview(face,"ring");
             CheckTray();
             CheckTime();
+            CheckIdentity();
             Settings();
             for (page = 0; page <= 7; page++)
             {
@@ -129,6 +131,27 @@ sealed partial class RingWindow
         p.Hours = originalHours;
         costStatus = "api.status.connected";
         spent = 32.5m;
+        Apply();
+    }
+
+    void CheckIdentity()
+    {
+        var saved = data;
+        var fetched = costFetched;
+        var oldQuota = quota;
+        ApplyIdentity(saved);
+        data = Snapshot.Empty;
+        if (Budget != 100m || Plan != "Pro 100") throw new InvalidOperationException("Quota failure cleared plan");
+        data = saved;
+        ApplyIdentity(saved with { Email = "second@example.com", Plan = "promax" });
+        if (Live.Length != 0 || last != default || Budget != 500m || costFetched != fetched)
+            throw new InvalidOperationException("Account switch retained old snapshot");
+        ApplyIdentity(Snapshot.Empty);
+        if (Budget != null || identity.Email.Length > 0) throw new InvalidOperationException("Sign out retained identity");
+        identity = data = saved;
+        quota = oldQuota;
+        status = "status.available";
+        last = received = Now;
         Apply();
     }
 

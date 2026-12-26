@@ -37,7 +37,7 @@ sealed partial class RingWindow
         spent = null;
         costsDue = default;
     }
-    decimal? Budget => p.Budget ?? data.Plan switch { "prolite" => 100m, "pro" => 200m, "promax" => 500m, _ => null };
+    decimal? Budget => p.Budget ?? identity.Plan switch { "prolite" => 100m, "pro" => 200m, "promax" => 500m, _ => null };
 
     void ApiPage()
     {
@@ -58,7 +58,7 @@ sealed partial class RingWindow
         var day = new ComboBox { ItemsSource = Enumerable.Range(1,31), SelectedIndex = p.Day-1,
             Width = 120, Padding = new(7), MaxDropDownHeight = 270 };
         Row("api.settings.startDay",day);
-        Row("api.settings.plan",Text(Plan,14,Soft));
+        Row("api.settings.plan",planText = Text(Plan,14,Soft));
         Row("api.settings.budget",budget);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new(0,16,0,0) };

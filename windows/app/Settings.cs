@@ -15,7 +15,7 @@ sealed partial class RingWindow
     Window? settings;
     int page, taps;
     StackPanel nav = new(), body = new(), group = new();
-    TextBlock? statusText, overlayText, updateText, costText;
+    TextBlock? planText, statusText, overlayText, updateText, costText;
     readonly string[] pages = ["general","appearance","ring","subscription","api","alerts","about"];
     readonly string[] glyphs = ["\uE713","\uE7F4","\uEA3A","\uE9D2","\uE774","\uEA8F","\uE946"];
     readonly string[] colors = ["687991","167BDF","009BC6","16A26A","9054D8","EA811E","536BE3"];
@@ -179,7 +179,7 @@ sealed partial class RingWindow
         root.Children.Add(scroll);
         scroll.ScrollToVerticalOffset(offset);
         body.Children.Add(Text(page == 7 ? L("debug.windowTitle") : L("settings.page."+pages[page]),25,Ink,true));
-        statusText = costText = overlayText = updateText = null;
+        planText = statusText = costText = overlayText = updateText = null;
         switch (page)
         {
             case 0:
