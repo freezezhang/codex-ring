@@ -3,6 +3,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Documents;
 using D = System.Drawing;
@@ -17,24 +18,19 @@ sealed partial class RingWindow
     static SolidColorBrush B(string hex) => new((Color)ColorConverter.ConvertFromString("#" + hex));
     bool highContrast;
     bool Contrast => highContrast;
-    Brush Ink => Contrast ? SystemColors.WindowTextBrush : B(dark ? "F2F5FB" : "182333");
-    Brush Soft => Contrast ? SystemColors.WindowTextBrush : B(dark ? "A7B3C7" : "556579");
-    Brush Back => Contrast ? SystemColors.WindowBrush : B(dark ? "171C25" : "F3F6FA");
-    Brush Paper => Contrast ? SystemColors.WindowBrush : B(dark ? "232B37" : "FFFFFF");
-    Brush Line => Contrast ? SystemColors.ControlBrush : B(dark ? "354050" : "E1E7EF");
+    // Dark settings, menus, panels and the ring share opaque neutral surfaces.
+    const int DarkSurface = 0x252525;
+    Brush Ink => Contrast ? SystemColors.WindowTextBrush : B(dark ? "F4F4F4" : "182333");
+    Brush Soft => Contrast ? SystemColors.WindowTextBrush : B(dark ? "BFBFBF" : "556579");
+    Brush Back => Contrast ? SystemColors.WindowBrush : B(dark ? DarkSurface.ToString("X6") : "F3F6FA");
+    Brush Paper => Contrast ? SystemColors.WindowBrush : B(dark ? "303030" : "FFFFFF");
+    Brush Line => Contrast ? SystemColors.ControlBrush : B(dark ? "444444" : "E1E7EF");
     Brush Accent => Contrast ? SystemColors.HotTrackBrush : B(dark ? "73C8FF" : "006AC6");
-    Brush Tint => Contrast ? SystemColors.ControlBrush : B(dark ? "233E59" : "DCEEFF");
+    Brush Tint => Contrast ? SystemColors.ControlBrush : B(dark ? "494949" : "DCEEFF");
+    Brush RingFill => dark || Contrast ? Back : B("FAF7F7F7");
     Brush Hue(double used) => Contrast ? Ink : B((used,dark) switch {
         (>=90,true) => "F2727D", (>=80,true) => "F4A24D", (>=70,true) => "F2CE58", (_,true) => "69B5F6",
         (>=90,false) => "C44252", (>=80,false) => "C56816", (>=70,false) => "A87900", _ => "2678B8" });
-    void ThemeMenu(ContextMenu menu,MenuItem item)
-    {
-        menu.Background=Paper;
-        menu.Foreground=Ink;
-        item.Foreground=Ink;
-        item.Background=Paper;
-    }
-
     void ThemeField(Control field)
     {
         field.Foreground=Ink;
@@ -50,12 +46,52 @@ sealed partial class RingWindow
         }
     }
 
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+
+    void ThemeWindow(Window window)
+    {
+        window.Background=Back;
+        var handle=new WindowInteropHelper(window).Handle;
+        if (handle==IntPtr.Zero) return;
+        const int immersiveDarkMode=20, captionColor=35;
+        int useDark=dark && !Contrast ? 1 : 0;
+        int caption=useDark==1 ? DarkSurface : -1; // Restore the system default outside dark mode.
+        DwmSetWindowAttribute(handle,immersiveDarkMode,ref useDark,sizeof(int));
+        DwmSetWindowAttribute(handle,captionColor,ref caption,sizeof(int));
+    }
+
+    void ThemeScroll(ScrollViewer viewer)
+    {
+        if (!dark || Contrast) return;
+        viewer.Background=Back;
+        viewer.Template=PanelScroll;
+        viewer.Foreground=Soft;
+    }
+
     void SetTheme()
     {
         highContrast = SystemParameters.HighContrast;
         dark = p.Theme == 2 || p.Theme == 0 && Registry.GetValue(
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             "AppsUseLightTheme", 1) is 0;
+        ThemeTip(hover);
+    }
+
+    void ThemeTip(ToolTip tip)
+    {
+        if (dark && !Contrast)
+        {
+            tip.Background=Paper;
+            tip.Foreground=Ink;
+            tip.BorderBrush=Line;
+        }
+        else
+        {
+            tip.ClearValue(BackgroundProperty);
+            tip.ClearValue(ForegroundProperty);
+            tip.ClearValue(BorderBrushProperty);
+        }
     }
 
     TextBlock Text(string value, double size = 14, Brush? color = null, bool bold = false)
@@ -177,7 +213,7 @@ sealed partial class RingWindow
             double mid = size/2;
             Point origin = new(mid,mid);
             dc.DrawRectangle(Brushes.Transparent,null,new Rect(0,0,size,size));
-            dc.DrawEllipse(Contrast ? Back : B(dark ? "F51F2630" : "FAF7F7F7"),new Pen(B(dark ? "24FFFFFF" : "1F000000"),.7),
+            dc.DrawEllipse(RingFill,new Pen(B(dark ? "24FFFFFF" : "1F000000"),.7),
                 origin,mid-.7,mid-.7);
             for (int i = 0; i < Math.Max(rows.Length,1); i++)
             {

@@ -11,11 +11,11 @@ namespace CodexRing;
 
 sealed partial class RingWindow
 {
-    // Keep the popover's neutral colors separate from the settings and ring palettes.
-    Brush PanelInk => Contrast ? Ink : B(dark ? "F4F4F4" : "202022");
-    Brush PanelSecondary => Contrast ? Ink : B(dark ? "BFBFBF" : "5E5E63");
+    // Only light mode needs distinct popover colors.
+    Brush PanelInk => dark || Contrast ? Ink : B("202022");
+    Brush PanelSecondary => Contrast ? Ink : dark ? Soft : B("5E5E63");
     Brush PanelDivider => Contrast ? Ink : B(dark ? "30FFFFFF" : "22000000");
-    Brush PanelSurface => Contrast ? Back : B(dark ? "F8252525" : "FAF2F2F4");
+    Brush PanelSurface => dark || Contrast ? Back : B("FAF2F2F4");
 
     Brush PanelHue(double used) => Contrast ? Ink : B((used,dark) switch {
         (>=90,true) => "FF6961", (>=80,true) => "FF9F0A", (>=70,true) => "FFDA33", (_,true) => "139BFF",
@@ -32,7 +32,7 @@ sealed partial class RingWindow
 
     Border SectionCard(UIElement content)
     {
-        var card = Box(content,Contrast ? Paper : B(dark ? "0CFFFFFF" : "CFFFFFFF"),12,11.5);
+        var card = Box(content,dark || Contrast ? Paper : B("CFFFFFFF"),12,11.5);
         card.BorderThickness = new(.5);
         card.BorderBrush = Contrast ? Ink : B(dark ? "12FFFFFF" : "12000000");
         return card;
@@ -111,7 +111,7 @@ sealed partial class RingWindow
     static readonly ControlTemplate PanelScroll = (ControlTemplate)XamlReader.Parse("""
         <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ScrollViewer">
-          <Grid Background="Transparent">
+          <Grid Background="{TemplateBinding Background}">
             <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Content="{TemplateBinding Content}"/>
             <ScrollBar x:Name="PART_VerticalScrollBar" Orientation="Vertical" Width="10"
                 HorizontalAlignment="Right" Margin="0,8,1,8" Foreground="{TemplateBinding Foreground}"

@@ -231,7 +231,18 @@ sealed partial class RingWindow : Window
         void Add(string key, Action action, bool check = false, bool enabled = true)
         {
             var item = new MenuItem { Header = L(key), IsChecked = check, IsEnabled = enabled };
-            ThemeMenu(menu,item);
+            SetMenuIcon(item,key);
+            if (key=="menu.pin")
+            {
+                System.Windows.Automation.AutomationProperties.SetItemStatus(item,L(check ? "menu.pin.locked" : "menu.pin.unlocked"));
+                if (!enabled)
+                {
+                    var tip=new ToolTip { Content=L("menu.pin.overlay") };
+                    ThemeTip(tip);
+                    item.ToolTip=tip;
+                    ToolTipService.SetShowOnDisabled(item,true);
+                }
+            }
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
@@ -241,6 +252,7 @@ sealed partial class RingWindow : Window
         Add("common.settings",Settings);
         menu.Items.Add(new Separator());
         Add("menu.quit",Quit);
+        ThemeMenu(menu);
         return menu;
     }
 

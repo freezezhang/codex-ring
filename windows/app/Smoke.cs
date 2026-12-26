@@ -79,6 +79,7 @@ sealed partial class RingWindow
             CheckRings();
             CheckPositioning();
             await CheckRingActions();
+            CheckMenuAppearance();
             Settings();
             CheckSettingsState();
             for (page = 0; page < pages.Length; page++)
@@ -87,6 +88,30 @@ sealed partial class RingWindow
                 SetTheme();
                 BuildPage();
                 SavePreview((FrameworkElement)settings!.Content,"settings"+page);
+                if (page==2 && dark && !Contrast)
+                {
+                    var neutrals=new[]{Back,Paper,Line,Tint,Soft,Ink,PanelSurface,PanelInk,PanelSecondary,RingFill,hover.Background};
+                    Check(neutrals.All(b=>b is SolidColorBrush brush && brush.Color.R==brush.Color.G &&
+                        brush.Color.G==brush.Color.B && brush.Color.A==255),"Neutral dark palette");
+                    Check(new[]{PanelSurface,RingFill,settings.Background}.All(b=>b.ToString()==Back.ToString()) &&
+                        Paper.ToString()!=Back.ToString(),"Shared dark surfaces");
+                    Draw();
+                    SavePreview(face,"ring-dark",3);
+                }
+            }
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CODEXRING_PREVIEW")))
+            {
+                p.Theme=2;
+                SetTheme();
+                for (page=0; page<pages.Length; page++)
+                {
+                    BuildPage();
+                    SavePreview((FrameworkElement)settings!.Content,"settings-dark-"+pages[page]);
+                }
+                p.Theme=1;
+                SetTheme();
+                page=6;
+                BuildPage();
             }
             page = 6;
             showDiagnostics = true;
@@ -95,7 +120,13 @@ sealed partial class RingWindow
                 Descendants<TextBox>(debugWindow!).Count()==3,"D03 debug controls");
             Check(debugWindow?.IsVisible == true && !DiagnosticText().Contains("example.com"),"D03 separate diagnostics");
             SavePreview((FrameworkElement)debugWindow!.Content,"debug");
+            p.Theme=2;
+            SetTheme();
+            BuildDebug();
+            SavePreview((FrameworkElement)debugWindow.Content,"debug-dark");
             debugWindow.Close();
+            p.Theme=1;
+            SetTheme();
             TogglePanel(null);
             if (panel == null || compact || accountHeader?.Child==null || details?.Children.Count != 2) throw new InvalidOperationException("Full panel");
             var quotaCard = details.Children[0];
@@ -483,6 +514,45 @@ sealed partial class RingWindow
         byte Alpha(int x,int y) => pixels[(y*w+x)*4+3];
         Check(Alpha(0,0)==0 && Alpha(w-1,0)==0 && Alpha(0,h-1)==0 && Alpha(w-1,h-1)==0 &&
             Alpha(w/2,h/2)>0, $"Ring {w}x{h} {Visibility} face {face.RenderSize} alpha: corners {Alpha(0,0)}/{Alpha(w-1,0)}/{Alpha(0,h-1)}/{Alpha(w-1,h-1)}, center {Alpha(w/2,h/2)}");
+    }
+
+    void CheckMenuAppearance()
+    {
+        var saved=(p.Theme,p.Overlay,p.Locked,busy);
+        try
+        {
+            foreach (bool night in new[]{true,false})
+            {
+                p.Theme=night ? 2 : 1;
+                p.Overlay=night;
+                p.Locked=false;
+                busy=false;
+                SetTheme();
+                var menu=MakeMenu();
+                menu.PlacementTarget=face;
+                menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                menu.IsOpen=true;
+                try
+                {
+                    menu.UpdateLayout();
+                    var pin=(MenuItem)menu.Items[1];
+                    Check(pin.IsChecked==night && pin.IsEnabled==!night,"U09 pin in overlay and manual modes");
+                    Check(night ? ToolTipService.GetShowOnDisabled(pin) && pin.ToolTip is ToolTip hint &&
+                        hint.Content.ToString()==L("menu.pin.overlay") : pin.ToolTip==null,"U09 overlay pin explanation");
+                    Check(menu.Items.OfType<MenuItem>().All(i=>i.Icon is System.Windows.Shapes.Path { Data: not null }),
+                        "U09 all ring actions have icons");
+                    Check(Contrast || menu.Template==MenuFrame && pin.Template==MenuRow &&
+                        ((Separator)menu.Items[4]).Template==MenuDivider,"U09 custom menu gutter");
+                    SavePreview(menu,night ? "menu-dark" : "menu-light",2);
+                }
+                finally { menu.IsOpen=false; }
+            }
+        }
+        finally
+        {
+            (p.Theme,p.Overlay,p.Locked,busy)=saved;
+            SetTheme();
+        }
     }
 
     static void SavePreview(FrameworkElement content,string name,int scale=1)

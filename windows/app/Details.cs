@@ -100,13 +100,13 @@ sealed partial class RingWindow
         }
         var content = new ScrollViewer { Content = details, Focusable = true, MaxHeight=440-headerGap, Margin=new(0,headerGap,0,0),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        if (!Contrast) { content.Template=PanelScroll; content.Foreground=PanelSecondary; }
+        if (!Contrast) { content.Background=Brushes.Transparent; content.Template=PanelScroll; content.Foreground=PanelSecondary; }
         System.Windows.Automation.AutomationProperties.SetName(content,L("panel.subscription"));
         root.Children.Add(content);
         var frame = Box(root,PanelSurface,compact ? 12 : 16,0);
         frame.Width = width;
         frame.BorderThickness = new(compact ? 0 : .5);
-        frame.BorderBrush = Contrast ? Ink : B(dark ? "484848" : "D5D5D6");
+        frame.BorderBrush = Contrast ? Ink : dark ? Line : B("D5D5D6");
         panel.Content = frame;
         UpdatePanel();
         panel.KeyDown += (_, e) => { if (e.Key == Key.Escape) panel?.Close(); };

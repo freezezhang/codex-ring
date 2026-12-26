@@ -34,6 +34,7 @@ sealed partial class RingWindow
             debugWindow = new Window { Width=500,Height=Math.Min(706,SystemParameters.WorkArea.Height-32),
                 MinWidth=470,MinHeight=380,Icon=Icon,WindowStartupLocation=WindowStartupLocation.CenterScreen,
                 FontSize=14,FontFamily=new("Segoe UI, Microsoft YaHei UI") };
+            debugWindow.SourceInitialized += (sender,_) => ThemeWindow((Window)sender!);
             debugWindow.Closed += (_,_) => { diagnostics=null; debugWindow=null; PreviewBoth(false); ScheduleTuck(); };
             debugWindow.KeyDown += (_,e) => { if (e.Key==Key.Escape) debugWindow?.Close(); };
             BuildDebug();
@@ -69,9 +70,11 @@ sealed partial class RingWindow
     {
         if (debugWindow == null) return;
         debugWindow.Title = L("debug.windowTitle");
-        debugWindow.Background = Back;
+        ThemeWindow(debugWindow);
         var root = new StackPanel { Margin=new(22,16,22,20) };
-        debugWindow.Content = new ScrollViewer { Content=root, Background=Back, MinWidth=458, VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
+        var viewer = new ScrollViewer { Content=root, Background=Back, MinWidth=458, VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
+        ThemeScroll(viewer);
+        debugWindow.Content=viewer;
         root.Children.Add(Text(L("debug.windowTitle"),22,Ink,true));
         void Header(string name)
         {

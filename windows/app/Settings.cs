@@ -53,6 +53,7 @@ sealed partial class RingWindow
             settings = new Window { Width = 824, Height = Math.Min(756,SystemParameters.WorkArea.Height-32), MinWidth = 710, MinHeight = 480, Icon = Icon,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen, UseLayoutRounding = true,
                 FontFamily = new("Segoe UI, Microsoft YaHei UI"), FontSize = 14 };
+            settings.SourceInitialized += (sender,_) => ThemeWindow((Window)sender!);
             settings.Activated += (_, _) => { if (page is 0 or 5) BuildPage(); };
             settings.Closed += (_, _) => { settings = null; taps = 0; page = 0; };
             settings.KeyDown += (_, e) => { if (e.Key == Key.Escape) settings?.Close(); };
@@ -108,7 +109,7 @@ sealed partial class RingWindow
         var knob = new Border { Width = 16, Height = 16, CornerRadius = new(8),
             Background = Contrast ? value ? SystemColors.HighlightTextBrush : Back : Brushes.White,
             HorizontalAlignment = value ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-        var track = Box(knob,Contrast ? value ? SystemColors.HighlightBrush : Ink : value ? B("087ADD") : B("8994A3"),12,3);
+        var track = Box(knob,Contrast ? value ? SystemColors.HighlightBrush : Ink : value ? B("087ADD") : B(dark ? "787878" : "8994A3"),12,3);
         track.Width = 41;
         track.Height = 22;
         var b = new ToggleButton { Content=track, Template=Rounded, IsChecked=value, IsEnabled=enabled,
@@ -129,10 +130,10 @@ sealed partial class RingWindow
         {
             int choice = i;
             var item = new MenuItem { Header = labels[i], IsChecked = i == index };
-            ThemeMenu(menu,item);
             item.Click += (_, _) => Change(() => set(choice));
             menu.Items.Add(item);
         }
+        ThemeMenu(menu);
         b.Click += (_, _) => menu.IsOpen = true;
         Row(key,b);
     }
@@ -162,7 +163,7 @@ sealed partial class RingWindow
             AutomationProperties.GetAutomationId(control) : "";
         double offset = previousPage == page ? scroll?.VerticalOffset ?? 0 : 0;
         previousPage = page;
-        settings.Background = Back;
+        ThemeWindow(settings);
         settings.Title = L("settings.windowTitle");
         var root = new DockPanel { Background = Back };
         settings.Content = root;
@@ -185,7 +186,7 @@ sealed partial class RingWindow
             var link = new StackPanel { Orientation = Orientation.Horizontal };
             var icon = Text(glyphs[i],15,Brushes.White);
             icon.FontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-            link.Children.Add(Box(icon,B(colors[i]),6,6));
+            link.Children.Add(Box(icon,B(dark && i==0 ? "767676" : colors[i]),6,6));
             link.Children.Add(Text("   " + L("settings.page."+pages[i]),15,page == i ? Accent : Ink,page == i));
             var b = Button(link, () => { page = idx; taps = 0; BuildPage(); });
             AutomationProperties.SetName(b,L("settings.page."+pages[i]));
@@ -197,6 +198,7 @@ sealed partial class RingWindow
         }
         body = new() { Margin = new(26,20,26,22) };
         scroll = new() { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        ThemeScroll(scroll);
         root.Children.Add(scroll);
         scroll.ScrollToVerticalOffset(offset);
         body.Children.Add(Text(L("settings.page."+pages[page]),25,Ink,true));
