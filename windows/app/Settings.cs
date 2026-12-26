@@ -217,7 +217,7 @@ sealed partial class RingWindow
                 Pick("settings.metric.picker",[L("settings.metric.remaining"),L("settings.metric.used")],p.Used ? 1 : 0,i => p.Used = i == 1);
                 Pick("settings.theme.picker",[L("theme.system"),L("theme.light"),L("theme.dark")],p.Theme,i => p.Theme = i);
                 Row("position",Button(L("position"),() => Change(() => {
-                    p.X = p.Y = p.StripX = p.StripY = null; p.FollowX = .96; p.FollowY = .09;
+                    p.X = p.Y = p.StripX = p.StripY = null; p.FollowX = 1; p.FollowY = 0;
                 })));
                 break;
             case 2:

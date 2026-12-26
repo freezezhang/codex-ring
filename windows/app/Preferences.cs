@@ -18,7 +18,7 @@ sealed class Preferences
         Motion = true, Pace = true, Low = true, Restored = true, Prediction = true, Expiry = true;
     public int Size = 64, Center, Minutes = 1, Theme, Days = 7, Ticks = 1, Lead = 60, CardLead = 3;
     public double? X, Y, StripX, StripY;
-    public double FollowX = .96, FollowY = .09;
+    public double FollowX = 1, FollowY;
     public string Language = "", Pool = "", Project = "";
     public bool Costs;
     public int Day = BillingPeriod.DefaultDay;

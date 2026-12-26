@@ -20,6 +20,22 @@ sealed partial class RingWindow
                 Translate();
                 if (!strings.ContainsKey("settings.windowTitle")) throw new InvalidDataException(language);
             }
+            var area = new Rect(-1920,0,1920,1040);
+            var travel = Travel(area,64);
+            if (travel.Top != 48 || travel.Left != -1908 || travel.Right != -76 || travel.Bottom != 964 ||
+                NearestEdge(area,new Rect(-1913,2,64,64)) != 2 ||
+                NearestEdge(area,new Rect(-1919,3,64,64)) != 0 ||
+                NearestEdge(area,new Rect(-80,100,64,64)) != 1 ||
+                NearestEdge(area,new Rect(-300,976,64,64)) != 3 ||
+                NearestEdge(area,new Rect(-300,959,64,64)) != -1)
+                throw new InvalidOperationException("Follow and docking bounds");
+            var bounds = new Bounds { Left = 0, Top = 0, Right = 1200, Bottom = 900 };
+            var dpi = new DpiScale(1,1);
+            if (!EligibleControl(new Rect(302,842,30,30),bounds,dpi) ||
+                EligibleControl(new Rect(200,840,12,12),bounds,dpi) ||
+                EligibleControl(new Rect(200,890,36,36),bounds,dpi) ||
+                EligibleControl(new Rect(720,810,30,30),bounds,dpi))
+                throw new InvalidOperationException("Native control bounds");
             var prefs = Preferences.Decode("{}");
             if (prefs.Hours || !prefs.Week || prefs.Center != 0 || prefs.Minutes != 1 || prefs.Days != 7 ||
                 prefs.Size != 64 || prefs.Day != 7 || !prefs.AutoHide) throw new InvalidOperationException("Defaults");

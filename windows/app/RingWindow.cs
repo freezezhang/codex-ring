@@ -112,8 +112,9 @@ sealed partial class RingWindow : Window
                     (w == this && p.Overlay) || (down.Value - e.GetPosition(w)).Length < 4) return;
                 down = null;
                 moving = true;
+                tuckTimer.Stop();
                 try { w.DragMove(); Remember(w); }
-                finally { moving = false; }
+                finally { moving = false; Position(); }
             };
             w.MouseLeftButtonUp += (_, _) => {
                 if (down == null || moving) return;
@@ -122,7 +123,11 @@ sealed partial class RingWindow : Window
                 TogglePanel(w);
             };
         }
-        Content = face;
+        Background = null;
+        face.RenderTransform = slide;
+        Content = new Grid { ClipToBounds = true, Children = { face } };
+        tuckTimer.Tick += (_, _) => { tuckTimer.Stop(); if (CanTuck) { Slide(true); Position(); } };
+        face.MouseLeave += (_, _) => ScheduleTuck();
         ToolTipService.SetInitialShowDelay(face, 350);
         ToolTipService.SetShowDuration(face, 30000);
         strip.SizeToContent = SizeToContent.WidthAndHeight;
@@ -181,6 +186,9 @@ sealed partial class RingWindow : Window
         }
         menu.Items.Add(new Separator());
         Add("menu.quit",Quit);
+        menuOpen = true;
+        ScheduleTuck();
+        menu.Closed += (_, _) => { menuOpen = false; ScheduleTuck(); };
         menu.IsOpen = true;
     }
 
@@ -188,6 +196,7 @@ sealed partial class RingWindow : Window
     {
         timer.Stop();
         tracking.Stop();
+        tuckTimer.Stop();
         NetworkChange.NetworkAvailabilityChanged -= AvailabilityChanged;
         stop.Cancel();
         network.Dispose();
