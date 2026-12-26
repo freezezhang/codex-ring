@@ -91,6 +91,9 @@ sealed partial class RingWindow
         Local("noticeBody","Test notification","测试通知","測試通知","テスト通知","테스트 알림");
         Local("noticeFailed","Could not send notification","无法发送通知","無法傳送通知","通知を送信できません","알림 전송 실패");
         Local("hostHidden","Codex window hidden","Codex 窗口当前不可见","Codex 視窗目前不可見","Codex ウィンドウは非表示です","Codex 창 숨김");
+        Local("probeStats","scans/hits/errors","扫描/命中/异常","掃描/命中/錯誤","走査/ヒット/エラー","스캔/적중/오류");
+        Local("retryOverlay","Find usage control again","重新查找额度控件","重新尋找額度控制項","使用量ボタンを再検索","사용량 버튼 다시 찾기");
+        Local("motionOff","Windows animations are off","Windows 动画已关闭","Windows 動畫已關閉","Windows のアニメーションはオフです","Windows 애니메이션 꺼짐");
         Local("hostAbsent","No Codex window","未找到 Codex 窗口","找不到 Codex 視窗","Codex ウィンドウなし","Codex 창 없음");
         Local("controlMissing","Following · control unavailable","普通跟随，未找到用量按钮","一般跟隨，找不到用量按鈕","追従中 · 使用量ボタンなし","일반 추적 · 사용량 버튼 없음");
         Local("pressFailed","Could not open usage","无法打开用量菜单","無法開啟用量選單","使用量を開けません","사용량을 열 수 없음");

@@ -122,6 +122,7 @@ sealed partial class RingWindow
                         $"Windows {Environment.OSVersion.Version}, CodexRing {Version}",
                         $"Screens {System.Windows.Forms.Screen.AllScreens.Length}, WPF scale {VisualTreeHelper.GetDpi(this).DpiScaleX:P0}",
                         "Window selection, minimize, close, reopen, UI Automation Invoke and cache passed",
+                        nativeProbeSummary,
                         SystemParameters.ClientAreaAnimation ? "Animation cleanup passed" : "Animation skipped by system preference"
                     });
             }
@@ -384,13 +385,14 @@ sealed partial class RingWindow
         if (weekIcon || hoursIcon) throw new InvalidOperationException("Tray disabled");
         p.Hours = false;
         var wasDebug = debug;
-        debug = true;
+        debug = false;
         PreviewBoth(true);
         Check(weekIcon && hoursIcon && Selected.Length==2 && hoursTray.Text.Contains(L("debug.badge")),
             "U01 dual preview");
         PreviewBoth(false);
-        Check(!weekIcon && !hoursIcon && Selected.Length==1 && !p.Tray && !p.Hours,"U01 restore preferences");
+        Check(!debug && !weekIcon && !hoursIcon && Selected.Length==1 && !p.Tray && !p.Hours,"U01 restore preferences");
         debug = wasDebug;
+        status = "status.available";
         p.Hours = true;
         p.Tray = true;
         p.Used = false;

@@ -15,7 +15,8 @@ sealed partial class RingWindow
 {
     bool dark;
     static SolidColorBrush B(string hex) => new((Color)ColorConverter.ConvertFromString("#" + hex));
-    bool Contrast => SystemParameters.HighContrast;
+    bool highContrast;
+    bool Contrast => highContrast;
     Brush Ink => Contrast ? SystemColors.WindowTextBrush : B(dark ? "F2F5FB" : "182333");
     Brush Soft => Contrast ? SystemColors.WindowTextBrush : B(dark ? "A7B3C7" : "556579");
     Brush Back => Contrast ? SystemColors.WindowBrush : B(dark ? "171C25" : "F3F6FA");
@@ -23,7 +24,7 @@ sealed partial class RingWindow
     Brush Line => Contrast ? SystemColors.ControlBrush : B(dark ? "354050" : "E1E7EF");
     Brush Accent => Contrast ? SystemColors.HotTrackBrush : B(dark ? "73C8FF" : "006AC6");
     Brush Tint => Contrast ? SystemColors.ControlBrush : B(dark ? "233E59" : "DCEEFF");
-    Brush Hue(double used) => B((used,dark) switch {
+    Brush Hue(double used) => Contrast ? Ink : B((used,dark) switch {
         (>=90,true) => "F2727D", (>=80,true) => "F4A24D", (>=70,true) => "F2CE58", (_,true) => "69B5F6",
         (>=90,false) => "C44252", (>=80,false) => "C56816", (>=70,false) => "A87900", _ => "2678B8" });
     void ThemeMenu(ContextMenu menu,MenuItem item)
@@ -51,6 +52,7 @@ sealed partial class RingWindow
 
     void SetTheme()
     {
+        highContrast = SystemParameters.HighContrast;
         dark = p.Theme == 2 || p.Theme == 0 && Registry.GetValue(
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             "AppsUseLightTheme", 1) is 0;
@@ -175,14 +177,14 @@ sealed partial class RingWindow
             double mid = size/2;
             Point origin = new(mid,mid);
             dc.DrawRectangle(Brushes.Transparent,null,new Rect(0,0,size,size));
-            dc.DrawEllipse(B(dark ? "F51F2630" : "FAF7F7F7"),new Pen(B(dark ? "24FFFFFF" : "1F000000"),.7),
+            dc.DrawEllipse(Contrast ? Back : B(dark ? "F51F2630" : "FAF7F7F7"),new Pen(B(dark ? "24FFFFFF" : "1F000000"),.7),
                 origin,mid-.7,mid-.7);
             for (int i = 0; i < Math.Max(rows.Length,1); i++)
             {
                 bool tiny = size <= 32, dual = rows.Length == 2;
                 double stroke = tiny ? (dual ? 1.25 : 2) : dual ? 2 : Math.Max(2.6,size*.048);
                 double r = mid - (tiny ? 2.3 : 4.5) - (stroke + (tiny ? 1.1 : 2))*i;
-                dc.DrawEllipse(null, new Pen(B(dark ? "1AFFFFFF" : "1A000000"), stroke), origin, r, r);
+                dc.DrawEllipse(null, new Pen(Contrast ? SystemColors.GrayTextBrush : B(dark ? "1AFFFFFF" : "1A000000"), stroke), origin, r, r);
                 if (i >= rows.Length || rows[i].Used == null || Value(rows[i]) <= 0) continue;
                 var pen = new Pen(Hue(rows[i].Used!.Value), stroke) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
                 double part = Value(rows[i]) / 100;
@@ -207,7 +209,7 @@ sealed partial class RingWindow
         string label = center == null ? (busy && last == default ? "…" : "—") : QuotaState.Percent(Value(center),size < 50);
         double font = size <= 32 ? (rows.Length == 2 ? Math.Max(8.5,size*(label.Length>2?.32:.4)) :
             Math.Max(10,size*(label.Length>2?.38:.48))) : size*(rows.Length == 2 ? .26 : label.Length>4 ? .245 : .29);
-        var digits = Text(label,font,dark ? Brushes.White : B("1F2936"),true);
+        var digits = Text(label,font,Contrast ? Ink : dark ? Brushes.White : B("1F2936"),true);
         Typography.SetNumeralAlignment(digits,FontNumeralAlignment.Tabular);
         stack.Children.Add(new Viewbox { MaxWidth = size*(rows.Length == 2 ? .69 : .78), StretchDirection = StretchDirection.DownOnly, Child = digits });
         if (size > 32)

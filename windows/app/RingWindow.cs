@@ -320,7 +320,7 @@ sealed partial class RingWindow : Window
         identityRead = null;
         reminders.Reset();
         debug = value;
-        if (!debug) previewBoth = false;
+        if (!debug) previewStartedDebug = previewBoth = false;
         if (debug) DismissCelebration();
         debugReset = Now.AddHours(1);
         if (!value)
@@ -338,7 +338,7 @@ sealed partial class RingWindow : Window
         Draw();
         UpdateStatus();
         UpdatePanel();
-        if (settings != null && page is 0 or 2 or 3) BuildPage();
+        if (settings != null && page is 0 or 2 or 3 or 5) BuildPage();
     }
 
     void Tick()
@@ -348,11 +348,11 @@ sealed partial class RingWindow : Window
         if (Signature != presented) Present();
         if (!debug && !busy && !network.Offline && (quota.Due(Now) || Now >= next))
             _ = Refresh();
-        if (p.Theme == 0 && Now.Second % 10 == 0)
+        if (Contrast != SystemParameters.HighContrast || p.Theme == 0 && Now.Second % 10 == 0)
         {
-            bool previous = dark;
+            var previous = (dark,Contrast);
             SetTheme();
-            if (previous != dark) { Apply(); BuildPage(); BuildDebug(); }
+            if (previous != (dark,Contrast)) { Apply(); BuildPage(); BuildDebug(); }
         }
         if (!debug && Now >= identityDue) _ = RefreshIdentity();
         if (p.Costs && Now >= costsDue) _ = FetchCosts();

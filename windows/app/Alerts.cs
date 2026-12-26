@@ -125,14 +125,17 @@ sealed partial class RingWindow
         foreach (var window in celebrations.ToArray()) window.Close();
     }
 
+    static bool CanCelebrate(bool animation,bool simulate,bool test,int active) =>
+        animation && !simulate && !test && active==0;
+
     void Celebrate()
     {
-        if (celebrations.Count!=0 || !SystemParameters.ClientAreaAnimation || smoke || debug) return;
+        if (!CanCelebrate(SystemParameters.ClientAreaAnimation,debug,smoke,celebrations.Count)) return;
         foreach (var screen in Forms.Screen.AllScreens)
         {
             var b=screen.Bounds;
             var dpi=VisualTreeHelper.GetDpi(this);
-            PlayCelebration(new Rect(b.X/dpi.DpiScaleX,b.Y/dpi.DpiScaleY,b.Width/dpi.DpiScaleX,b.Height/dpi.DpiScaleY));
+            PlayCelebration(LogicalArea(b,dpi));
         }
     }
 
@@ -147,7 +150,11 @@ sealed partial class RingWindow
             var hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
             SetWindowStyle(hwnd,-20,new IntPtr((long)GetWindowStyle(hwnd,-20)|0x080000A0));
         };
-        w.Closed += (_,_) => celebrations.Remove(w);
+        w.Closed += (_,_) => {
+            w.BeginAnimation(OpacityProperty,null);
+            canvas.Children.Clear();
+            celebrations.Remove(w);
+        };
         celebrations.Add(w);
         w.Show();
         int count=(int)Math.Clamp(area.Width*area.Height/3600,426,800);

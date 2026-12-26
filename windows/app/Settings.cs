@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -20,17 +22,22 @@ sealed partial class RingWindow
     readonly string[] glyphs = ["\uE713","\uE7F4","\uEA3A","\uE9D2","\uE774","\uEA8F","\uE946"];
     readonly string[] colors = ["687991","167BDF","009BC6","16A26A","9054D8","EA811E","536BE3"];
     static readonly ControlTemplate Rounded = (ControlTemplate)XamlReader.Parse("""
-        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
-          <Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ButtonBase">
+          <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2" CornerRadius="7" Padding="{TemplateBinding Padding}">
             <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
           </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
         </ControlTemplate>
         """);
 
     Button Button(object content, Action click, bool primary = false)
     {
-        var b = new Button { Content = content, Foreground = primary ? Brushes.White : Ink,
-            Background = primary ? B("086EC8") : Line, Padding = new(12,7,12,7), FontSize = 14,
+        var b = new Button { Content = content, Foreground = primary ? Contrast ? SystemColors.HighlightTextBrush : Brushes.White : Ink,
+            Background = primary ? Contrast ? SystemColors.HighlightBrush : B("086EC8") : Line, Padding = new(10,5,10,5), FontSize = 14,
             Template = Rounded, Cursor = Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Center };
         b.Click += (_, _) => click();
         b.MouseEnter += (_, _) => b.Opacity = .75;
@@ -80,6 +87,7 @@ sealed partial class RingWindow
     void Row(string key, FrameworkElement element)
     {
         var label = Text(L(key));
+        AutomationProperties.SetAutomationId(element,key);
         if (element is TextBox or PasswordBox or ComboBox) ThemeField((Control)element);
         label.TextWrapping = TextWrapping.Wrap;
         label.Margin = new(0,0,12,0);
@@ -97,16 +105,16 @@ sealed partial class RingWindow
 
     void Switch(string key, bool value, Action<bool> set, bool enabled = true)
     {
-        var knob = new Border { Width = 16, Height = 16, CornerRadius = new(8), Background = Brushes.White,
+        var knob = new Border { Width = 16, Height = 16, CornerRadius = new(8),
+            Background = Contrast ? value ? SystemColors.HighlightTextBrush : Back : Brushes.White,
             HorizontalAlignment = value ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-        var track = Box(knob,value ? B("087ADD") : B("8994A3"),12,3);
+        var track = Box(knob,Contrast ? value ? SystemColors.HighlightBrush : Ink : value ? B("087ADD") : B("8994A3"),12,3);
         track.Width = 41;
         track.Height = 22;
-        var b = Button(track, () => Change(() => set(!value)));
-        b.Background = Brushes.Transparent;
-        b.Padding = new(0,6,0,6);
-        b.IsEnabled = enabled;
-        b.Opacity = enabled ? 1 : .4;
+        var b = new ToggleButton { Content=track, Template=Rounded, IsChecked=value, IsEnabled=enabled,
+            Cursor=Cursors.Hand, Background=Brushes.Transparent, Padding=new(2,4,2,4),
+            Opacity=enabled || Contrast ? 1 : .4 };
+        b.Click += (_,_) => Change(() => set(b.IsChecked==true));
         System.Windows.Automation.AutomationProperties.SetItemStatus(b,L(value ? "login.enabled" : "login.disabled"));
         Row(key,b);
     }
@@ -150,6 +158,8 @@ sealed partial class RingWindow
     void BuildPage()
     {
         if (settings == null) return;
+        var focusId = settings.IsKeyboardFocusWithin && Keyboard.FocusedElement is Control control ?
+            AutomationProperties.GetAutomationId(control) : "";
         double offset = previousPage == page ? scroll?.VerticalOffset ?? 0 : 0;
         previousPage = page;
         settings.Background = Back;
@@ -178,6 +188,8 @@ sealed partial class RingWindow
             link.Children.Add(Box(icon,B(colors[i]),6,6));
             link.Children.Add(Text("   " + L("settings.page."+pages[i]),15,page == i ? Accent : Ink,page == i));
             var b = Button(link, () => { page = idx; taps = 0; BuildPage(); });
+            AutomationProperties.SetName(b,L("settings.page."+pages[i]));
+            AutomationProperties.SetAutomationId(b,"nav."+pages[i]);
             b.HorizontalContentAlignment = HorizontalAlignment.Left;
             b.Background = page == i ? Tint : Brushes.Transparent;
             b.Margin = new(0,2,0,2);
@@ -252,6 +264,10 @@ sealed partial class RingWindow
                     overlayText = Text("",14,Soft);
                     overlayText.ToolTip = L("overlay.controlMissing");
                     Row("settings.ring.overlay.status",overlayText);
+                    var retry = Button(L("retryOverlay"),RetryOverlay);
+                    retry.HorizontalAlignment = HorizontalAlignment.Left;
+                    retry.Margin = new(16,0,0,10);
+                    group.Children.Add(retry);
                 }
                 break;
             case 3:
@@ -287,7 +303,14 @@ sealed partial class RingWindow
                 Switch("alert.card.title",p.Expiry,v => p.Expiry = v,p.Alerts);
                 if (p.Alerts && p.Expiry) Options("settings.alerts.prediction.lead",Enumerable.Range(1,30).ToArray(),p.CardLead,n => p.CardLead = n,"duration.days");
                 Switch("settings.alerts.confetti",p.Confetti,v => { p.Confetti = v; if (!v) DismissCelebration(); });
-                Row("settings.alerts.confetti.preview",Button(L("settings.alerts.confetti.preview"),Celebrate));
+                var preview = Button(L("settings.alerts.confetti.preview"),Celebrate);
+                preview.IsEnabled = SystemParameters.ClientAreaAnimation && !debug;
+                if (!preview.IsEnabled)
+                {
+                    preview.ToolTip = L(debug ? "status.debug" : "motionOff");
+                    ToolTipService.SetShowOnDisabled(preview,true);
+                }
+                Row("settings.alerts.confetti.preview",preview);
                 break;
             case 6:
                 Section("about.windowTitle");
@@ -308,6 +331,12 @@ sealed partial class RingWindow
                 break;
         }
         UpdateStatus();
+        if (focusId.Length>0)
+        {
+            var replacement = Descendants<Control>(root).FirstOrDefault(c =>
+                c.IsEnabled && AutomationProperties.GetAutomationId(c)==focusId);
+            if (replacement!=null) replacement.Focus();
+        }
     }
 
     void Pool()

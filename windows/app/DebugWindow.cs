@@ -12,13 +12,19 @@ sealed partial class RingWindow
 {
     Window? debugWindow;
     TextBox? diagnostics;
-    bool showDiagnostics, previewBoth;
+    bool showDiagnostics, previewBoth, previewStartedDebug;
 
     void PreviewBoth(bool value)
     {
         if (previewBoth == value) return;
         previewBoth = value;
-        Present();
+        if (value && !debug)
+        {
+            previewStartedDebug = true;
+            SetDebug(true);
+        }
+        else if (!value && previewStartedDebug) SetDebug(false);
+        else Present();
     }
 
     void ShowDebug()
@@ -49,7 +55,7 @@ sealed partial class RingWindow
             $"{L("settings.ring.show")}  {Flag(IsVisible)}\n"+
             $"{L("settings.ring.follow")}  {Flag(p.Follow || p.Overlay)}\n"+
             $"{L("settings.ring.overlay.status")}  {L(p.Overlay ? OverlayStatus : "login.disabled")}\n"+
-            $"UIA  {fullScans} · {backoff} s";
+            $"UIA  {L("probeStats")}  {fullScans}/{cacheHits}/{probeFailures} · {lastProbeMs} ms";
     }
 
     void UpdateDiagnostics()
@@ -112,7 +118,7 @@ sealed partial class RingWindow
             input.KeyDown += (_,e) => { if (e.Key==Key.Enter) { Accept(); e.Handled=true; } };
         }
         Toggle("debug.enable",debug,SetDebug);
-        Toggle("previewBoth",previewBoth,PreviewBoth,debug);
+        Toggle("previewBoth",previewBoth,PreviewBoth);
         Header("debug.used.section");
         Usage("debug.used.week",week,v=>week=v);
         Usage("debug.used.fiveHours",hours,v=>hours=v);

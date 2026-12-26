@@ -19,6 +19,7 @@ sealed partial class RingWindow
         if (!success) throw new InvalidOperationException(name);
     }
 
+    string nativeProbeSummary = "";
     async Task CheckNativeWindows()
     {
         settings?.Close();
@@ -70,7 +71,18 @@ sealed partial class RingWindow
             await Task.Delay(150);
             Check(invoked==1,"W08 real invoke");
             var cached = await Task.Run(()=>LocateUsage(h,b,dpi,button));
-            Check(cached.Item1==button && fullScans==0,"W09 cached probe");
+            Check(cached.Item1==button && fullScans==0 && cacheHits==1,"W09 cached probe");
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            for (int i=1; i<=8; i++)
+            {
+                first.Left+=2;
+                first.UpdateLayout();
+                Check(GetWindowRect(h,out b),"W10 move");
+                cached = await Task.Run(()=>LocateUsage(h,b,dpi,button));
+                Check(cached.Item1==button && fullScans==0,"W10 cached movement");
+            }
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+            nativeProbeSummary = $"8 moves, {cacheHits-1} cached lookups, {fullScans} full scans, {elapsed.TotalMilliseconds:0} ms";
             usageButton.Content="用量";
             usageButton.UpdateLayout();
             await Task.Delay(100);
@@ -98,6 +110,8 @@ sealed partial class RingWindow
                 Check(FindHost()==new WindowInteropHelper(restarted).Handle,"W04 replacement window");
             }
             finally { restarted.Close(); }
+            Check(CanCelebrate(true,false,false,0) && !CanCelebrate(false,false,false,0) &&
+                !CanCelebrate(true,true,false,0) && !CanCelebrate(true,false,false,1),"N07 motion and duplicates");
             if (SystemParameters.ClientAreaAnimation)
             {
                 PlayCelebration(new Rect(first.Left,first.Top,128,96));
@@ -105,7 +119,11 @@ sealed partial class RingWindow
                 var styles=(long)GetWindowStyle(new WindowInteropHelper(window).Handle,-20);
                 Check((styles&0x08000020)==0x08000020 && !window.IsHitTestVisible,"N07 nonactivating click-through");
                 await Task.Delay(3250);
-                Check(celebrations.Count==0 && !window.IsVisible,"N07 animation release");
+                for (int i=0; celebrations.Count!=0 && i<20; i++) await Task.Delay(50);
+                Check(celebrations.Count==0 && !window.IsVisible && ((Canvas)window.Content).Children.Count==0,"N07 animation release");
+                PlayCelebration(new Rect(first.Left,first.Top,128,96));
+                DismissCelebration();
+                Check(celebrations.Count==0,"N07 early dismissal");
             }
         }
         finally
@@ -143,6 +161,18 @@ sealed partial class RingWindow
             HideForHost(false,true,true,false) && HideForHost(true,false,false,false),"W06 hidden and closed");
         Check(UsageName("  Rate Limits ") && UsageName("用量") && UsageName("使用量") && UsageName("사용량") &&
             !UsageName("Usage settings") && !UsageName("额度明细"),"W08 exact button name");
+        // Same footer and non-primary display cases as macos/Tests/QuotaCoreTests/UsageOverlayTests.swift.
+        foreach (double scale in new[] { 1, 1.5, 2 })
+        foreach (var (x,y) in new[] { (0,0), (2560,-400), (-1920,200) })
+        {
+            var frame = new Bounds { Left=(int)(x*scale), Top=(int)(y*scale),
+                Right=(int)((x+2304)*scale), Bottom=(int)((y+1296)*scale) };
+            var dpi = new DpiScale(scale,scale);
+            var footer = new Rect(frame.Left+318*scale,frame.Bottom-41*scale,37*scale,36*scale);
+            Check(EligibleControl(footer,frame,dpi),"R05 valid footer control");
+            footer.Offset(37*scale,-80*scale);
+            Check(!EligibleControl(footer,frame,dpi),"R05 chat outside footer");
+        }
         int back=1;
         foreach(int nextDelay in new[]{2,4,8,15,15}) { back=NextDelay(back,false); Check(back==nextDelay,"W09 retry"); }
         Check(NextDelay(back,true)==1,"W09 recovery");
@@ -411,7 +441,7 @@ sealed partial class RingWindow
         Check(Notifications(0,5)=="notificationsDisabled" && Notifications(1,5)=="notificationsReady" &&
             Notifications(null,6)=="notificationsQuiet" && Notifications(null,0)=="login.unknown","N06 status");
         page = 2;
-        Button Control(string key) => Descendants<Button>(body).Single(b =>
+        System.Windows.Controls.Primitives.ButtonBase Control(string key) => Descendants<System.Windows.Controls.Primitives.ButtonBase>(body).Single(b =>
             System.Windows.Automation.AutomationProperties.GetName(b)==L(key));
         p.Week = false;
         BuildPage();
@@ -424,10 +454,24 @@ sealed partial class RingWindow
         p.Hours = true;
         BuildPage();
         Check(Control("settings.ring.center").IsEnabled,"S02 both");
+        var toggle = Control("period.week.quota");
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(toggle);
+        Check(peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle) is
+            System.Windows.Automation.Provider.IToggleProvider { ToggleState: ToggleState.On } &&
+            toggle.Focusable && AutomationProperties.GetAutomationId(toggle)=="period.week.quota","S06 toggle pattern");
+        Check(Descendants<Button>(nav).All(b => AutomationProperties.GetName(b).Length>0),"S06 nav labels");
         page = 5;
         p.Alerts = true;
         BuildPage();
         Check(Descendants<Button>(body).Any(b=>b.Content?.ToString()==L("settings.alerts.notificationSettings")),"N06 settings");
+        highContrast = true;
+        BuildPage();
+        Draw();
+        Check(Back==SystemColors.WindowBrush && Ink==SystemColors.WindowTextBrush &&
+            Hue(99)==Ink && ((Border)((ContentControl)Control("settings.alerts.toggle")).Content).Background==
+            SystemColors.HighlightBrush,"S06 contrast");
+        SetTheme();
+        Draw();
         p.Alerts = false;
         page = 0;
         BuildPage();

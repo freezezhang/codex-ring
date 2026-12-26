@@ -97,7 +97,9 @@ sealed partial class RingWindow
         var footer = Pair(Text("  CodexRing",14,Soft,true),actions,10);
         DockPanel.SetDock(footer,Dock.Bottom);
         if (!compact) root.Children.Add(footer);
-        root.Children.Add(new ScrollViewer { Content = details, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        var content = new ScrollViewer { Content = details, Focusable = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        System.Windows.Automation.AutomationProperties.SetName(content,L("panel.subscription"));
+        root.Children.Add(content);
         var frame = Box(root,Back,compact ? 12 : 16,compact ? 0 : 12);
         frame.Width = width;
         frame.BorderThickness = new(1);
@@ -113,7 +115,7 @@ sealed partial class RingWindow
             });
         };
         panel.Closed += (_, _) => { panel = null; details = null; anchor = null; refreshButton = null; clockUpdates.Clear(); ScheduleTuck(); };
-        panel.Loaded += (_, _) => FitPanel();
+        panel.Loaded += (_, _) => { FitPanel(); if (compact) content.Focus(); };
         panel.SizeChanged += (_, _) => FitPanel();
         if (!smoke && p.Motion && SystemParameters.ClientAreaAnimation)
             panel.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(135)));

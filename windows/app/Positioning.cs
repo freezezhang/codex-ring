@@ -48,6 +48,7 @@ sealed partial class RingWindow
         }
         catch (COMException) { }
         catch (InvalidCastException) { }
+        catch (UnauthorizedAccessException) { }
         desktops = null;
         retryDesktop = Environment.TickCount64+5000;
         return null; // Explorer restarting or unavailable. Use the DWM cloaking flag.
@@ -66,7 +67,22 @@ sealed partial class RingWindow
     IntPtr currentHost;
     AutomationElement? usage;
     bool overlayError, probeDenied;
-    long fullScans;
+    long fullScans, cacheHits, probeFailures;
+    long lastProbeMs;
+    bool hostMoving;
+    Point? previousOrigin;
+
+    void RetryOverlay()
+    {
+        hostGeneration++;
+        usage = null;
+        usageOffset = null;
+        overlayError = probeDenied = false;
+        backoff = 1;
+        probe = 0;
+        Position();
+        UpdateStatus();
+    }
     string OverlayStatus => currentHost==IntPtr.Zero ? (hiddenHost ? "hostHidden" : "hostAbsent") : overlayError ? "pressFailed" :
         probeDenied ? "accessMissing" : overlayActive ? "login.enabled" : "controlMissing";
     Forms.Screen? fullScreen;
@@ -78,7 +94,7 @@ sealed partial class RingWindow
     double hostDpi;
     long probe;
     int backoff = 1;
-    int hostGeneration;
+    volatile int hostGeneration;
     DateTimeOffset discovery;
     bool hiddenHost, menuOpen;
     readonly TranslateTransform slide = new();
@@ -263,6 +279,7 @@ sealed partial class RingWindow
         var h = p.Ring && (p.Follow || p.Overlay) ? FindHost() : IntPtr.Zero;
         if (currentHost != h || wasOverlay != p.Overlay)
         {
+            previousOrigin = null;
             wasOverlay = p.Overlay;
             hostGeneration++;
             overlayError = probeDenied = false;
@@ -276,6 +293,8 @@ sealed partial class RingWindow
             host = new Rect(b.Left/dpi.DpiScaleX,b.Top/dpi.DpiScaleY,
                 (b.Right-b.Left)/dpi.DpiScaleX,(b.Bottom-b.Top)/dpi.DpiScaleY);
             frameOrigin = host.Value.TopLeft;
+            hostMoving = previousOrigin.HasValue && previousOrigin.Value != frameOrigin;
+            previousOrigin = frameOrigin;
             if (hostSize != host.Value.Size || hostDpi != dpi.DpiScaleX)
             {
                 hostSize = host.Value.Size;
@@ -298,7 +317,7 @@ sealed partial class RingWindow
             else
             {
                 host = visible;
-                if (p.Overlay && !searching && Environment.TickCount64 >= probe) _ = Probe(h,b,dpi);
+                if (p.Overlay && !hostMoving && !searching && Environment.TickCount64 >= probe) _ = Probe(h,b,dpi);
             }
         }
         if (overlayActive != (usageOffset != null)) { overlayActive = usageOffset != null; Draw(); }
@@ -367,7 +386,14 @@ sealed partial class RingWindow
     {
         if (cached!=null)
         {
-            try { if (Validate(cached,hwnd,bounds,dpi) is {} match) return (cached,match.Offset); }
+            try
+            {
+                if (Validate(cached,hwnd,bounds,dpi) is {} match)
+                {
+                    System.Threading.Interlocked.Increment(ref cacheHits);
+                    return (cached,match.Offset);
+                }
+            }
             catch (ElementNotAvailableException) { }
         }
         var root = AutomationElement.FromHandle(hwnd);
@@ -399,12 +425,20 @@ sealed partial class RingWindow
         searching = true;
         var generation = hostGeneration;
         var cached = usage;
+        var started = Stopwatch.GetTimestamp();
+        bool moved = false;
         bool Current() => !stop.IsCancellationRequested && p.Overlay && currentHost==hwnd && generation==hostGeneration;
         try
         {
             var result = await Task.Run(() => LocateUsage(hwnd,bounds,dpi,cached));
             if (Current())
             {
+                // A UIA lookup can finish after the window has moved. Retry at rest.
+                if (hostMoving || !GetWindowRect(hwnd,out var latest) || latest.Left!=bounds.Left || latest.Top!=bounds.Top)
+                {
+                    moved = true;
+                    return;
+                }
                 (usage,usageOffset) = result;
                 probeDenied=false;
                 if (usage!=null) overlayError=false;
@@ -416,6 +450,7 @@ sealed partial class RingWindow
             {
                 usage = null;
                 usageOffset = null;
+                probeFailures++;
                 probeDenied = ex is UnauthorizedAccessException || ex.HResult==unchecked((int)0x80070005);
             }
         }
@@ -423,8 +458,9 @@ sealed partial class RingWindow
         {
             if (Current())
             {
-                probe = Environment.TickCount64 + (usage == null ? backoff*1000 : 750);
-                backoff = NextDelay(backoff,usage!=null);
+                lastProbeMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                probe = moved ? 0 : Environment.TickCount64 + (usage == null ? backoff*1000 : 750);
+                if (!moved) backoff = NextDelay(backoff,usage!=null);
             }
             searching = false;
         }
