@@ -63,6 +63,7 @@ sealed partial class RingWindow : Window
     string Percent(Quota q) => q.Used == null ? "—" : QuotaState.Percent(Value(q));
     string Plan => identity.Plan switch {
         "pro" => "Pro 200", "prolite" => "Pro 100", "promax" => "Pro 500",
+        "team" or "business" => "Business",
         "self_serve_business_prolite" => "Business Premium", "" => L("panel.plan.missing"),
         _ => char.ToUpperInvariant(identity.Plan[0]) + identity.Plan[1..]
     };
@@ -215,7 +216,7 @@ sealed partial class RingWindow : Window
         if (offline)
         {
             status = "status.offline";
-            costStatus = "status.offline";
+            costStatus = hasKey ? "status.offline" : "api.status.notConfigured";
             received = default;
             data = Snapshot.Empty;
             Present();
@@ -318,7 +319,7 @@ sealed partial class RingWindow : Window
             _ = Refresh();
         }
         Present();
-        if (planText != null) planText.Text = Plan;
+        if (planText != null) planText.Text = Plan + "  ";
     }
 
     async Task Refresh()

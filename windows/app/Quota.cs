@@ -79,9 +79,13 @@ public record Snapshot(Dictionary<string, Quota[]> Pools, string Email, string P
         bool known = cards?["availableCount"] is JsonValue counter && counter.TryGetValue<int>(out var total) &&
             total is >= 0 and < 1000000000;
         if (known) count = cards!["availableCount"]!.GetValue<int>();
-        string email = account?["email"]?.ToString().Trim() ?? "";
+        if (account?["type"]?.ToString() != "chatgpt") account = null;
+        string email = account?["email"] is JsonValue value && value.TryGetValue<string>(out var emailText)
+            ? emailText.Trim() : "";
         if (email.Length > 320 || email.Any(char.IsControl)) email = "";
-        var plan = account?["type"]?.ToString() == "chatgpt" ? account["planType"]?.ToString().ToLowerInvariant() : null;
+        var plan = account?["planType"]?.ToString().ToLowerInvariant();
+        if (plan is not ("free" or "go" or "plus" or "pro" or "prolite" or "promax" or "team" or
+            "business" or "self_serve_business_prolite")) plan = null;
         var result = new Snapshot(pools,email,plan ?? "",count,dates.ToArray()) { CountKnown = known, MissingDates = missing };
         foreach (var key in pools.Keys)
         {

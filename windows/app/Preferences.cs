@@ -102,6 +102,14 @@ sealed partial class RingWindow
                 if (hit.Success) strings[hit.Groups[1].Value] = Regex.Unescape(hit.Groups[2].Value);
             }
         }
+        strings["organization"] = code switch {
+            "zh-Hans" => "整个组织", "zh-Hant" => "整個組織", "ja" => "組織全体", "ko" => "전체 조직", _ => "Organization"
+        };
+        strings["keyError"] = code switch {
+            "zh-Hans" => "无法访问本机保存的密钥，请重试", "zh-Hant" => "無法存取本機金鑰，請重試",
+            "ja" => "保存したキーにアクセスできません。再試行してください", "ko" => "저장된 키에 액세스할 수 없습니다. 다시 시도하세요",
+            _ => "Cannot access the saved key. Try again."
+        };
         string[] windows = code switch {
             "zh-Hans" => ["在任务栏通知区域显示", "在托盘图标中显示额度", "重置位置", "暂无 Windows 更新", "开机启动设置失败"],
             "zh-Hant" => ["系統匣", "圖示顯示數字", "重設位置", "暫無 Windows 更新", "啟動設定失敗"],

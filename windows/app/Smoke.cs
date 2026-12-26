@@ -1,6 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Threading;
+using System.Net;
+using System.Net.Http;
 using System.Windows.Controls;
 using System.Windows;
 using System.Windows.Media;
@@ -10,7 +14,7 @@ namespace CodexRing;
 
 sealed partial class RingWindow
 {
-    void Smoke()
+    async void Smoke()
     {
         try
         {
@@ -89,6 +93,7 @@ sealed partial class RingWindow
             settings!.Close();
             Settings();
             if (!settings!.IsVisible) throw new InvalidOperationException("Settings did not reopen");
+            await CheckCostDraft();
             Quit();
         }
         catch (Exception error)
@@ -96,6 +101,128 @@ sealed partial class RingWindow
             File.WriteAllText("smoke-error.log",error.ToString());
             Application.Current.Shutdown(1);
         }
+    }
+
+    sealed class TestKeys : ICostKeyStore
+    {
+        public bool Stored, Fail;
+        public bool Configured => Stored;
+        public readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Allow = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string? Read()
+        {
+            Started.TrySetResult();
+            if (!Allow.Task.Wait(3000)) throw new TimeoutException();
+            return Stored ? "fixture" : null;
+        }
+        public void Write(byte[] plain)
+        {
+            if (Fail) throw new IOException();
+            Stored = plain.Length != 0;
+        }
+        public void Delete()
+        {
+            if (Fail) throw new IOException();
+            Stored = false;
+        }
+    }
+
+    sealed class TestCosts : HttpMessageHandler
+    {
+        public int Requests;
+        public readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+        {
+            Requests++;
+            if (Requests == 1)
+            {
+                Started.SetResult();
+                await Release.Task;
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) {
+                Content = new StringContent("""{"data":[{"results":[{"object":"organization.costs.result","amount":{"value":125,"currency":"usd"}}]}],"has_more":false}""")
+            };
+        }
+    }
+
+    async Task CheckCostRefresh()
+    {
+        var handler = new TestCosts();
+        using var client = new HttpClient(handler);
+        var late = FetchCosts(client);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await FetchCosts(client);
+        if (handler.Requests != 1) throw new InvalidOperationException("Duplicate cost request");
+        CancelCosts();
+        handler.Release.SetResult();
+        await late;
+        if (spent != null) throw new InvalidOperationException("Cancelled costs accepted");
+        await FetchCosts(client);
+        if (spent != 125m || CostsNeeded || handler.Requests != 2) throw new InvalidOperationException("Fresh cost reuse");
+        p.Used = true;
+        var card = CostCard();
+        string Ratio(StackPanel s) => ((Grid)s.Children[1]).Children.OfType<TextBlock>().Last().Text;
+        if (!Ratio(card).Contains("125%")) throw new InvalidOperationException("Over budget");
+        p.Used = false;
+        if (!Ratio(CostCard()).EndsWith(" 0%")) throw new InvalidOperationException("Negative remaining");
+        costFetched = Now.AddMinutes(-5);
+        if (!CostsNeeded) throw new InvalidOperationException("5 minute cost threshold");
+        SetOffline(true);
+        await FetchCosts(client);
+        if (costStatus != "status.offline" || spent != null || handler.Requests != 2)
+            throw new InvalidOperationException("Offline costs");
+        SetOffline(false);
+    }
+
+    async Task CheckCostDraft()
+    {
+        var fixture = new TestKeys();
+        keys = fixture;
+        hasKey = false;
+        page = 4;
+        BuildPage();
+        draft!.Day.SelectedIndex = 27;
+        draft.Project.Text = "proj_fixture";
+        draft.Budget.Text = "80";
+        var reader = CommitCosts(false);
+        await fixture.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        if (!savingKey || reader.IsCompleted) throw new InvalidOperationException("Synchronous key read");
+        fixture.Allow.SetResult();
+        await reader;
+        if (costStatus != "api.status.keyRequired" || p.Project != "" || p.Day != 7)
+            throw new InvalidOperationException("Missing key accepted");
+        draft.Password.Password = "local-fixture";
+        page = 3;
+        BuildPage();
+        settings!.Close();
+        Settings();
+        page = 4;
+        BuildPage();
+        if (draft.Password.Password != "local-fixture" || draft.Day.SelectedIndex != 27 ||
+            draft.Project.Text != "proj_fixture" || draft.Budget.Text != "80")
+            throw new InvalidOperationException("Lost API draft");
+        fixture.Fail = true;
+        await CommitCosts(false);
+        if (hasKey || costStatus != "keyError" || p.Budget != null || draft.Password.Password.Length == 0)
+            throw new InvalidOperationException("Key write failure");
+        fixture.Fail = false;
+        await CommitCosts(false);
+        if (!hasKey || !fixture.Stored || p.Day != 28 || p.Budget != 80m || Budget != 80m ||
+            p.Project != "proj_fixture" || draft!.Password.Password.Length > 0)
+            throw new InvalidOperationException("Key write retry");
+        draft.Budget.Text = "";
+        await CommitCosts(false);
+        if (p.Budget != null || Budget != 100m || !hasKey || !fixture.Stored)
+            throw new InvalidOperationException("Automatic plan budget");
+        await CheckCostRefresh();
+        fixture.Fail = true;
+        await CommitCosts(true);
+        if (!hasKey || costStatus != "keyError" || !p.Costs) throw new InvalidOperationException("Key delete failure");
+        fixture.Fail = false;
+        await CommitCosts(true);
+        if (hasKey || fixture.Stored || p.Costs || draft != null || spent != null)
+            throw new InvalidOperationException("Key deletion failed");
     }
 
     void CheckQuotaPresentation()
@@ -142,6 +269,13 @@ sealed partial class RingWindow
         ApplyIdentity(saved);
         data = Snapshot.Empty;
         if (Budget != 100m || Plan != "Pro 100") throw new InvalidOperationException("Quota failure cleared plan");
+        foreach (var plan in new[] { "team", "business" })
+        {
+            ApplyIdentity(saved with { Plan = plan });
+            if (Budget != null || Plan != "Business") throw new InvalidOperationException("Business seat count");
+        }
+        ApplyIdentity(saved with { Plan = "pro" });
+        if (Plan != "Pro 200" || Budget != 200m) throw new InvalidOperationException("Standard Pro");
         data = saved;
         ApplyIdentity(saved with { Email = "second@example.com", Plan = "promax" });
         if (Live.Length != 0 || last != default || Budget != 500m || costFetched != fetched)

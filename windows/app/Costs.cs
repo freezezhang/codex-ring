@@ -12,7 +12,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
 
 namespace CodexRing;
 
@@ -29,12 +28,32 @@ sealed partial class RingWindow
     bool CostsNeeded => !CostCurrent || (Now-costFetched).TotalSeconds >= 300;
     int generation;
     CancellationTokenSource? costRequest;
-    void CancelCosts()
+    readonly SemaphoreSlim keyQueue = new(1,1);
+    ICostKeyStore keys = new CostKeyStore();
+    bool savingKey;
+    sealed class CostDraft(Preferences prefs)
+    {
+        public readonly PasswordBox Password = new() { Width = 245, Padding = new(7), MaxLength = 1024 };
+        public readonly TextBox Project = new() { Width = 245, Padding = new(7), Text = prefs.Project };
+        public readonly TextBox Budget = new() { Width = 162, Padding = new(7), Text = prefs.Budget?.ToString() ?? "" };
+        public readonly ComboBox Day = new() { ItemsSource = Enumerable.Range(1,31), SelectedIndex = prefs.Day-1,
+            Width = 120, Padding = new(7), MaxDropDownHeight = 270 };
+    }
+    CostDraft? draft;
+
+    async Task<T> KeyOperation<T>(Func<T> operation,CancellationToken token)
+    {
+        await keyQueue.WaitAsync(token);
+        try { return await Task.Run(operation,token); }
+        finally { keyQueue.Release(); }
+    }
+
+    void CancelCosts(bool clear = true)
     {
         costRequest?.Cancel();
         costRequest = null;
         generation++;
-        spent = null;
+        if (clear) spent = null;
         costsDue = default;
     }
     decimal? Budget => p.Budget ?? identity.Plan switch { "prolite" => 100m, "pro" => 200m, "promax" => 500m, _ => null };
@@ -43,74 +62,106 @@ sealed partial class RingWindow
     {
         Section("api.settings.connection");
         Switch("api.settings.show",p.Costs,v => {
-            p.Costs = v; CancelCosts();
-        });
+            p.Costs = v;
+            CancelCosts();
+            if (v) { _ = RefreshIdentity(true); _ = FetchCosts(); }
+        },!savingKey);
         if (!p.Costs) return;
-        var password = new PasswordBox { Width = 245, Padding = new(7), MaxLength = 1024 };
-        var project = new TextBox { Width = 245, Padding = new(7), Text = p.Project,
-            ToolTip = L("api.settings.project.prompt") };
-        var budget = new TextBox { Width = 162, Padding = new(7), Text = p.Budget?.ToString() ?? "",
-            ToolTip = L("api.budget.prompt") };
-        Row("api.settings.key",password);
-        Row("api.settings.project",project);
+        var input = draft ??= new(p);
+        void Field(string key,Control field)
+        {
+            if (field.Parent is Panel parent) parent.Children.Remove(field);
+            field.IsEnabled = !savingKey;
+            Row(key,field);
+        }
+        input.Project.ToolTip = L("api.settings.project.prompt");
+        input.Budget.ToolTip = L("api.budget.prompt");
+        Field("api.settings.key",input.Password);
+        Field("api.settings.project",input.Project);
         Row("api.settings.status",costText = Text(L(costStatus)));
         Section("api.settings.cycle");
-        var day = new ComboBox { ItemsSource = Enumerable.Range(1,31), SelectedIndex = p.Day-1,
-            Width = 120, Padding = new(7), MaxDropDownHeight = 270 };
-        Row("api.settings.startDay",day);
-        Row("api.settings.plan",planText = Text(Plan,14,Soft));
-        Row("api.settings.budget",budget);
+        Field("api.settings.startDay",input.Day);
+        var refresh = Button("↻",() => _ = RefreshIdentity(true));
+        refresh.ToolTip = L("api.settings.plan.refresh");
+        System.Windows.Automation.AutomationProperties.SetName(refresh,L("api.settings.plan.refresh"));
+        var plan = new StackPanel { Orientation = Orientation.Horizontal };
+        plan.Children.Add(planText = Text(Plan + "  ",14,Soft));
+        plan.Children.Add(refresh);
+        Row("api.settings.plan",plan);
+        Field("api.settings.budget",input.Budget);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new(0,16,0,0) };
-        actions.Children.Add(Button(L("api.settings.deleteKey"),() => {
-            try
-            {
-                using var k = Registry.CurrentUser.CreateSubKey(Preferences.Key);
-                k.DeleteValue("CostsKey",false);
-            }
-            catch (Exception) { CostError("api.status.connectionFailed"); return; }
-            password.Clear();
-            CancelCosts();
-            p.Costs = hasKey = false;
-            p.Save();
-            BuildPage();
-            costStatus = "api.status.notConfigured";
-            UpdateStatus();
-        }));
-        var save = Button(L("api.settings.save"),() => {
-            string id = project.Text.Trim();
-            if (id.Length > 0 && !Regex.IsMatch(id,@"^proj_[a-zA-Z0-9_-]+$")) { CostError("api.error.invalidProject"); return; }
-            decimal amount = 0;
-            if (budget.Text.Trim() != "" && (!decimal.TryParse(budget.Text,NumberStyles.AllowDecimalPoint,
-                CultureInfo.CurrentCulture,out amount) || amount <= 0)) { CostError("api.status.invalidBudget"); return; }
-            if (password.Password.Length == 0 && !hasKey) { CostError("api.status.keyRequired"); return; }
-            if (password.Password.Length > 0)
-            {
-                if (password.Password.Any(char.IsWhiteSpace)) { CostError("api.status.keyWhitespace"); return; }
-                byte[] plain = Encoding.UTF8.GetBytes(password.Password);
-                try
-                {
-                    using var k = Registry.CurrentUser.CreateSubKey(Preferences.Key);
-                    k.SetValue("CostsKey",ProtectedData.Protect(plain,null,DataProtectionScope.CurrentUser));
-                }
-                catch (Exception) { CostError("api.status.connectionFailed"); return; }
-                finally { CryptographicOperations.ZeroMemory(plain); }
-                password.Clear();
-            }
-            hasKey = true;
-            CancelCosts();
-            p.Day = day.SelectedIndex+1;
-            p.Project = id;
-            p.Budget = amount == 0 ? null : amount;
-            p.Save();
-            costStatus = "api.status.saved";
-            costsDue = default;
-            UpdateStatus();
-            _ = FetchCosts();
-        },true);
+            Margin = new(0,16,0,0), IsEnabled = !savingKey };
+        actions.Children.Add(Button(L("api.settings.deleteKey"),() => _ = CommitCosts(true)));
+        var save = Button(L("api.settings.save"),() => _ = CommitCosts(false),true);
         save.Margin = new(10,0,0,0);
         actions.Children.Add(save);
         body.Children.Add(actions);
+    }
+
+    async Task CommitCosts(bool delete)
+    {
+        if (savingKey || draft is not {} input || !p.Costs) return;
+        string id = input.Project.Text.Trim();
+        decimal amount = 0;
+        byte[]? plain = null;
+        if (!delete)
+        {
+            if (id.Length > 0 && !Regex.IsMatch(id,@"^proj_[a-zA-Z0-9_-]+$")) { CostError("api.error.invalidProject"); return; }
+            if (input.Budget.Text.Trim().Length > 0 && (!decimal.TryParse(input.Budget.Text.Trim(),NumberStyles.AllowDecimalPoint,
+                CultureInfo.CurrentCulture,out amount) || amount <= 0)) { CostError("api.status.invalidBudget"); return; }
+            string password = input.Password.Password;
+            if (password.Any(char.IsWhiteSpace)) { CostError("api.status.keyWhitespace"); return; }
+            if (password.Length > 0) plain = Encoding.UTF8.GetBytes(password);
+        }
+
+        savingKey = true;
+        CancelCosts(false);
+        CostError("common.refreshing");
+        if (page == 4) BuildPage();
+        bool refresh = false;
+        try
+        {
+            bool valid = await KeyOperation(() => {
+                if (delete) keys.Delete();
+                else if (plain != null) keys.Write(plain);
+                else return !string.IsNullOrEmpty(keys.Read());
+                return true;
+            },stop.Token);
+            if (!valid)
+            {
+                hasKey = false;
+                spent = null;
+                CostError("api.status.keyRequired");
+                return;
+            }
+            spent = null;
+            hasKey = !delete;
+            if (delete) p.Costs = false;
+            else
+            {
+                p.Day = input.Day.SelectedIndex+1;
+                p.Project = id;
+                p.Budget = amount == 0 ? null : amount;
+            }
+            if (!smoke) p.Save();
+            input.Password.Clear();
+            draft = null;
+            CostError(delete ? "api.status.notConfigured" : "api.status.saved");
+            refresh = !delete;
+        }
+        catch (Exception) { CostError("keyError"); }
+        finally
+        {
+            if (plain != null) CryptographicOperations.ZeroMemory(plain);
+            savingKey = false;
+            costsDue = Now.AddMinutes(5);
+            if (!stop.IsCancellationRequested)
+            {
+                if (page == 4) BuildPage();
+                UpdatePanel();
+                if (refresh) _ = FetchCosts();
+            }
+        }
     }
 
     void CostError(string key) { costStatus = key; UpdateStatus(); }
@@ -118,42 +169,86 @@ sealed partial class RingWindow
     StackPanel CostCard()
     {
         var s = new StackPanel();
-        s.Children.Add(Pair(Text("OpenAI API",16,Ink,true),Text(p.Project.Length == 0 ? "" : L("api.panel.project"),12,Soft)));
-        if (p.Project.Length != 0) s.ToolTip = p.Project;
+        var scope = Text(L(p.Project.Length == 0 ? "organization" : "api.panel.project"),12,Soft);
+        scope.ToolTip = p.Project.Length == 0 ? L("api.panel.organization.help") : p.Project;
+        s.Children.Add(Pair(Text("OpenAI API",16,Ink,true),scope));
+        void Actions()
+        {
+            var group = new StackPanel { Orientation = Orientation.Horizontal };
+            group.Children.Add(Button(L("menu.refreshNow"),ManualRefresh));
+            var config = Button(L("common.settings"),() => { page = 4; Settings(); BuildPage(); });
+            config.Margin = new(8,0,0,0);
+            group.Children.Add(config);
+            s.Children.Add(group);
+        }
         if (spent != null && !CostCurrent)
         {
             s.Children.Add(Text(L("api.panel.stale"),14,Soft));
             s.Children.Add(Text(L("panel.lastSuccessfulRefresh",Beijing(costFetched)),12,Soft));
-            s.Children.Add(Button(L("menu.refreshNow"),ManualRefresh));
+            Actions();
             return s;
         }
-        if (spent is not decimal cost) { s.Children.Add(Text(L(costStatus),14,Soft)); return s; }
+        if (costStatus is not ("api.status.connected" or "api.status.saved"))
+        {
+            s.Children.Add(Text(L(costStatus),14,Soft));
+            if (costStatus != "common.refreshing") Actions();
+        }
+        if (spent is not decimal cost) return s;
         var ratio = Budget is > 0 ? Math.Max(0,(double)cost)/(double)Budget.Value*100 : 0;
         s.Children.Add(Pair(Text(L("api.panel.spent",$"${cost:F2}"),14,Ink,true),
             Text(Budget == null ? "" : $"{Metric} {(p.Used ? ratio : Math.Max(0,100-ratio)):0}%"),10));
-        if (Budget != null) s.Children.Add(Meter(Math.Clamp(p.Used ? ratio : 100-ratio,0,100),ratio));
+        if (Budget != null)
+        {
+            var bar = Meter(Math.Clamp(p.Used ? ratio : 100-ratio,0,100),ratio);
+            bar.ToolTip = L(p.Budget.HasValue ? "api.panel.total.manual.help" : "api.panel.total.estimated.help");
+            s.Children.Add(bar);
+        }
         s.Children.Add(Pair(Text(Budget == null ? L("api.panel.noBudget") : L("api.panel.total","$"+Budget.Value.ToString("F2")),12,Soft),
             Text($"{billing.Start:yyyy.MM.dd} – {billing.End:yyyy.MM.dd}",12,Soft),5));
         return s;
     }
 
-    async Task FetchCosts()
+    async Task FetchCosts(HttpClient? testClient = null)
     {
-        if (!p.Costs || costRequest != null || smoke || network.Offline || stop.IsCancellationRequested) return;
-        using var requestScope = CancellationTokenSource.CreateLinkedTokenSource(stop.Token,network.Token);
+        if (!p.Costs || savingKey || costRequest != null || (smoke && testClient == null) || stop.IsCancellationRequested) return;
+        bool offline = network.Offline;
+        using var requestScope = CancellationTokenSource.CreateLinkedTokenSource(stop.Token,
+            offline ? CancellationToken.None : network.Token);
         costRequest = requestScope;
         int current = generation;
         costsDue = Now.AddMinutes(5);
 
         try
         {
-            using var k = Registry.CurrentUser.OpenSubKey(Preferences.Key);
-            if (k?.GetValue("CostsKey") is not byte[] cipher) { hasKey = false; CostError("api.status.notConfigured"); return; }
+            string? secret;
+            try
+            {
+                if (offline)
+                {
+                    bool configured = await KeyOperation(() => keys.Configured,requestScope.Token);
+                    if (current == generation && !requestScope.IsCancellationRequested)
+                    {
+                        hasKey = configured;
+                        CostError(configured ? "status.offline" : "api.status.notConfigured");
+                    }
+                    return;
+                }
+                secret = await KeyOperation(keys.Read,requestScope.Token);
+            }
+            catch (Exception)
+            {
+                if (current == generation && !requestScope.IsCancellationRequested) CostError("keyError");
+                return;
+            }
+            if (current != generation || requestScope.IsCancellationRequested) return;
+            if (string.IsNullOrEmpty(secret))
+            {
+                spent = null;
+                hasKey = false;
+                CostError("api.status.notConfigured");
+                return;
+            }
             hasKey = true;
-            var raw = ProtectedData.Unprotect(cipher,null,DataProtectionScope.CurrentUser);
-            string secret;
-            try { secret = Encoding.UTF8.GetString(raw); }
-            finally { CryptographicOperations.ZeroMemory(raw); }
             var now = Now;
             var period = BillingPeriod.At(now,p.Day,TimeZoneInfo.Local);
             string url = "https://api.openai.com/v1/organization/costs?bucket_width=1d&limit=31" +
@@ -165,7 +260,7 @@ sealed partial class RingWindow
                 string page = cursor == null ? "" : "&page=" + Uri.EscapeDataString(cursor);
                 using var request = new HttpRequestMessage(HttpMethod.Get,url+page);
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",secret);
-                using var reply = await http.SendAsync(request,requestScope.Token);
+                using var reply = await (testClient ?? http).SendAsync(request,requestScope.Token);
                 reply.EnsureSuccessStatusCode();
                 return JsonNode.Parse(await reply.Content.ReadAsStringAsync(requestScope.Token));
             }

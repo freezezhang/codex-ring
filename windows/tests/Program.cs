@@ -106,6 +106,8 @@ Expect("T06 unknown total",!unknown.CountKnown && unknown.MissingDates == 1 && u
 var credits = Snapshot.Parse(JsonNode.Parse("""{"rateLimitResetCredits":{"availableCount":4,"credits":[{"status":"available","expiresAt":1900000000},{"status":"available","expiresAt":1800000000},{"status":"available"}]}}"""),null);
 Expect("T06 partial credit details",credits.CountKnown && credits.Count == 4 && credits.MissingDates == 1 && credits.Cards.Length == 2 && credits.Cards[0] > credits.Cards[1]);
 Expect("T06 zero total",Snapshot.Parse(JsonNode.Parse("""{"rateLimitResetCredits":{"availableCount":0,"credits":[{"status":"available"}]}}"""),null) is {CountKnown:true,Count:0});
+Expect("B08 non-chatgpt",Snapshot.Parse(null,JsonNode.Parse("""{"type":"apiKey","planType":"pro","email":"demo@example.com"}""")) is { Plan:"", Email:"" });
+Expect("B08 unknown plan",Snapshot.Parse(null,JsonNode.Parse("""{"type":"chatgpt","planType":"newplan"}""")).Plan == "");
 await ParityTests.Run(Expect);
 await FakeServer.Test(Expect);
 if (failures.Count > 0) { Console.Error.WriteLine(string.Join("\n",failures)); Environment.ExitCode = 1; return; }
