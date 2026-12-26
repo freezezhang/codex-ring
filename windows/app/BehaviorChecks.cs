@@ -183,7 +183,7 @@ sealed partial class RingWindow
                     (size<=32 ? dual ? 1.25:2 : dual ? 2:Math.Max(2.6,size*.048)))<.01,"U06 ring widths");
                 var text = Descendants<TextBlock>(layout).Select(t=>t.Text).ToArray();
                 Check(text[0]==(dual ? "0" : "100")+(size>32 ? "%" : "") &&
-                    (size<=32 ? text.Length==1 : text[1]==Metric),
+                    (size<=32 ? text.Length==1 : text[1]==L(dual ? "ring.caption.week" : "ring.caption.fiveHours",Metric)),
                     "U06 captions");
             }
         }
@@ -197,12 +197,18 @@ sealed partial class RingWindow
         {
             p.Used=used;
             var centerSetting=p.Center;
-            foreach (int center in new[]{0,1,2})
+            foreach (var (week,hours,center,prefix) in new[] {
+                (true,false,0,""), (false,true,1,"5h"), (true,true,0,"周"),
+                (true,true,1,"5h"), (true,true,2,"5h") })
             {
+                p.Week=week;
+                p.Hours=hours;
                 p.Center=center;
                 Draw();
-                Check(Descendants<TextBlock>(face).Last().Text==(used ? "已用" : "剩余"),"U06 metric-only caption");
+                Check(Descendants<TextBlock>(face).Last().Text==prefix+(used ? "已用" : "剩余"),"U06 period caption");
             }
+            p.Week=true;
+            p.Hours=hoursSetting;
             p.Center=centerSetting;
             Draw();
             if (used) SavePreview(this,"ring-used");
