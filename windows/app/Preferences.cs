@@ -29,14 +29,18 @@ sealed class Preferences
 
     public static Preferences Load()
     {
-        using var k = Registry.CurrentUser.OpenSubKey(Key);
         try
         {
+            using var k = Registry.CurrentUser.OpenSubKey(Key);
             if (k?.GetValue("Preferences") is string s) return Decode(s);
+            return Legacy(k?.GetValue("Used"),k?.GetValue("Left"),k?.GetValue("Top"));
         }
-        catch (JsonException) { }
-        return new() { Used = k?.GetValue("Used") is 1, X = k?.GetValue("Left") as int?, Y = k?.GetValue("Top") as int? };
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        { return new(); }
     }
+
+    internal static Preferences Legacy(object? used,object? left,object? top) =>
+        new() { Used = used is 1,X = left as int?,Y = top as int? };
 
     internal static Preferences Decode(string json)
     {

@@ -5,6 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Automation;
 using System.Windows.Media;
 
 namespace CodexRing;
@@ -15,6 +17,91 @@ sealed partial class RingWindow
     static void Check(bool success,string name)
     {
         if (!success) throw new InvalidOperationException(name);
+    }
+
+    async Task CheckNativeWindows()
+    {
+        settings?.Close();
+        int invoked=0;
+        var usageButton = new Button { Content="Usage", Width=32,Height=32,
+            HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Bottom,
+            Margin=new(12,0,0,64) };
+        usageButton.Click += (_,_)=>invoked++;
+        Window Fixture(double width,double height,object? content=null)
+        {
+            var w = new Window { ShowActivated=false, ShowInTaskbar=true, WindowStyle=WindowStyle.None,
+                ResizeMode=ResizeMode.NoResize, Width=width,Height=height,Content=content,
+                Title="CodexRing · Test", WindowStartupLocation=WindowStartupLocation.CenterScreen };
+            w.Show();
+            w.UpdateLayout();
+            return w;
+        }
+        var first=Fixture(520,420,usageButton);
+        var second=Fixture(550,430);
+        var helper=Fixture(275,205);
+        try
+        {
+            var h = new WindowInteropHelper(first).Handle;
+            var other = new WindowInteropHelper(second).Handle;
+            discovery=Now.AddHours(1);
+            codexIds=[Environment.ProcessId];
+            var selected=FindHost();
+            Check(selected==other || selected==h,"W04 main window");
+            second.WindowState=WindowState.Minimized;
+            await Task.Delay(150);
+            Check(FindHost()==h,"W04 minimized and helper");
+            Check(GetWindowRect(h,out var b),"W08 target bounds");
+            var dpi = VisualTreeHelper.GetDpi(first);
+            var button = await Task.Run(()=>AutomationElement.FromHandle(h).FindFirst(
+                TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button)));
+            Check(button!=null,"W08 native button");
+            await Task.Run(()=> {
+                Check(Validate(button!,other,b,dpi)==null,"W08 wrong parent");
+                var valid=Validate(button!,h,b,dpi);
+                Check(valid.HasValue,"W08 native validation");
+                valid!.Value.Invoke.Invoke();
+            });
+            await Task.Delay(150);
+            Check(invoked==1,"W08 real invoke");
+            var cached = await Task.Run(()=>LocateUsage(h,b,dpi,button));
+            Check(cached.Item1==button && fullScans==0,"W09 cached probe");
+            usageButton.Content="用量";
+            usageButton.UpdateLayout();
+            await Task.Delay(100);
+            Check(await Task.Run(()=>Validate(button!,h,b,dpi)!=null),"W08 localized control");
+            usageButton.Content="Usage settings";
+            usageButton.IsEnabled=false;
+            Check(await Task.Run(()=>Validate(button!,h,b,dpi)==null),"W08 stale control");
+            first.WindowState=WindowState.Minimized;
+            await Task.Delay(150);
+            Check(FindHost()==IntPtr.Zero && hiddenHost,"W06 minimized");
+            first.Close();
+            second.Close();
+            Check(FindHost()==IntPtr.Zero && !hiddenHost,"W06 closed");
+            var restarted=Fixture(540,440);
+            try
+            {
+                Check(FindHost()==new WindowInteropHelper(restarted).Handle,"W04 replacement window");
+            }
+            finally { restarted.Close(); }
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                PlayCelebration(new Rect(first.Left,first.Top,128,96));
+                var window=celebrations.Single();
+                var styles=(long)GetWindowStyle(new WindowInteropHelper(window).Handle,-20);
+                Check((styles&0x08000020)==0x08000020 && !window.IsHitTestVisible,"N07 nonactivating click-through");
+                await Task.Delay(3250);
+                Check(celebrations.Count==0 && !window.IsVisible,"N07 animation release");
+            }
+        }
+        finally
+        {
+            if (first.IsVisible) first.Close();
+            if (second.IsVisible) second.Close();
+            helper.Close();
+            discovery=default;
+            codexIds=[];
+        }
     }
 
     void CheckPositioning()
@@ -156,8 +243,17 @@ sealed partial class RingWindow
             var before = ResetText(All[1]);
             Check(HoverText().Contains(before),"D01 initial tooltip");
             var first = details!.Children[0];
+            panel!.MaxHeight=210;
+            panel.UpdateLayout();
+            var viewer=Descendants<ScrollViewer>((FrameworkElement)panel.Content).First();
+            viewer.ScrollToEnd();
+            panel.UpdateLayout();
+            double offset = viewer.VerticalOffset;
+            Check(offset>0,"U10 scroll fixture");
             Check(Lines().Contains(before),"D01 initial");
             for (int i=0;i<60;i++) { testTime = Now.AddSeconds(1); PanelTick(); }
+            panel.UpdateLayout();
+            Check(Math.Abs(offset-viewer.VerticalOffset)<1,"U10 retained scroll");
             Check(All[1].Reset == end && !Lines().Contains(before) && Lines().Contains(ResetText(All[1])) &&
                 HoverText().Contains(ResetText(All[1])) && first == details.Children[0],"D01/U10 +60s");
         }
@@ -230,6 +326,7 @@ sealed partial class RingWindow
         }
         p.Language="zh-Hans";
         Translate();
+        Check(Preferences.Legacy(1,-700,20) is {Used:true,X:-700,Y:20},"S04 legacy");
         var corrupted = Preferences.Decode("""{"Language":"bad","Theme":12,"Size":-1,"X":-1050.5,"Hours":true,"CardLead":60}""");
         Check(corrupted.Language=="" && corrupted.Theme==0 && corrupted.Size==64 && corrupted.X==-1050.5 &&
             corrupted.Hours && corrupted.CardLead==30 && Preferences.Decode("{bad").Week,"S04 recovery");

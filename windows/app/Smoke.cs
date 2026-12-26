@@ -108,6 +108,18 @@ sealed partial class RingWindow
             Settings();
             if (!settings!.IsVisible) throw new InvalidOperationException("Settings did not reopen");
             await CheckCostDraft();
+            if (nativeChecks)
+            {
+                await CheckNativeWindows();
+                var output = Environment.GetEnvironmentVariable("CODEXRING_PREVIEW");
+                if (!string.IsNullOrEmpty(output))
+                    File.WriteAllLines(Path.Combine(output,"native-checks.txt"),new[] {
+                        $"Windows {Environment.OSVersion.Version}, CodexRing {Version}",
+                        $"Screens {System.Windows.Forms.Screen.AllScreens.Length}, WPF scale {VisualTreeHelper.GetDpi(this).DpiScaleX:P0}",
+                        "Window selection, minimize, close, reopen, UI Automation Invoke and cache passed",
+                        SystemParameters.ClientAreaAnimation ? "Animation cleanup passed" : "Animation skipped by system preference"
+                    });
+            }
             Quit();
         }
         catch (Exception error)

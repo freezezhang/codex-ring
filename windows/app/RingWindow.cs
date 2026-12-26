@@ -24,6 +24,7 @@ sealed partial class RingWindow : Window
     readonly ToolTip hover = new();
     readonly Forms.NotifyIcon hoursTray = new();
     readonly bool smoke;
+    bool nativeChecks;
     bool busy, debug, moving;
     double week = 38, hours = 77;
     Snapshot data = Snapshot.Empty;
@@ -113,7 +114,7 @@ sealed partial class RingWindow : Window
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, test ? null : @"Local\CodexRing.Open");
         if (!first) { signal.Set(); return 0; }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        var ring = new RingWindow(test);
+        var ring = new RingWindow(test) { nativeChecks = test && args.Contains("--native-checks") };
         app.MainWindow = ring;
         var listener = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
             ring.Dispatcher.BeginInvoke(ring.Settings), null, -1, false);
