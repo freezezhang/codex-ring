@@ -59,8 +59,9 @@ sealed partial class RingWindow
 
     void Balloon(string title, string text)
     {
-        if (!tray.Visible) { TrayIcon(FocusRow); tray.Visible = true; }
-        tray.ShowBalloonTip(6000,title,text,Forms.ToolTipIcon.Info);
+        var target = hoursTray.Visible && !tray.Visible ? hoursTray : tray;
+        if (!target.Visible) { PaintTray(target,null); target.Visible = true; }
+        target.ShowBalloonTip(6000,title,text,Forms.ToolTipIcon.Info);
         if (!p.Tray) _ = HideLater();
         async Task HideLater()
         {

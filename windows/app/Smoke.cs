@@ -60,7 +60,8 @@ sealed partial class RingWindow
             Show();
             CheckQuotaPresentation();
             SavePreview(face,"ring");
-            SavePreview((FrameworkElement)strip.Content,"strip");
+            CheckTray();
+            CheckTime();
             Settings();
             for (page = 0; page <= 7; page++)
             {
@@ -105,17 +106,16 @@ sealed partial class RingWindow
         data = new(new() { ["codex"] = [new(10080,38,Now.AddDays(3)),new(300,77,Now.AddSeconds(-1))] },
             "", "", 0, []);
         Apply();
-        var badge = (StackPanel)((Border)strip.Content).Child;
-        if (FocusRow != null || Selected.Length != 2 || !badge.Children.OfType<TextBlock>().Any(t => t.Text == "—"))
+        if (FocusRow != null || Selected.Length != 2 || !weekIcon || !hoursIcon ||
+            !tray.Text.Contains("62%") || hoursTray.Text.Contains('%') || !hoursTray.Text.Contains(L("reset.waiting")))
             throw new InvalidOperationException("Expired 5-hour center was replaced");
         SavePreview(face,"expired-center");
-        SavePreview((FrameworkElement)strip.Content,"expired-strip");
         received = Now.AddSeconds(-301);
         Present();
-        if (Live.Length != 0 || tray.Text.Contains('%') || State != L("status.stale"))
+        if (Live.Length != 0 || tray.Text.Contains('%') || hoursTray.Text.Contains('%') || State != L("status.stale"))
             throw new InvalidOperationException("Old quota is visible");
         SetOffline(true);
-        if (State != L("status.offline") || !HasHours || tray.Text.Contains('%'))
+        if (State != L("status.offline") || !HasHours || tray.Text.Contains('%') || hoursTray.Text.Contains('%'))
             throw new InvalidOperationException("Offline presentation");
         SetOffline(false);
         data = original;
@@ -123,13 +123,68 @@ sealed partial class RingWindow
         status = "status.available";
         p.Number = false;
         Draw();
-        if (tray.Text != "CodexRing") throw new InvalidOperationException("Hidden tray numbers");
+        if (!weekIcon || hoursIcon || tray.Text != "CodexRing") throw new InvalidOperationException("Hidden tray numbers");
         p.Number = true;
         p.Center = originalCenter;
         p.Hours = originalHours;
         costStatus = "api.status.connected";
         spent = 32.5m;
         Apply();
+    }
+
+    void CheckTime()
+    {
+        if (Beijing(DateTimeOffset.Parse("2026-12-31T16:00:00Z")) != "2027.01.01 00:00" ||
+            Duration(TimeSpan.FromMilliseconds(300)) != L("duration.seconds",1) ||
+            Forecast(TimeSpan.FromSeconds(59)) != L("pace.forecast",L("pace.duration.underMinute")))
+            throw new InvalidOperationException("Reset and forecast formatting");
+        var saved = data;
+        data = Snapshot.Empty;
+        SetDebug(true);
+        var deadline = All[1].Reset;
+        if (deadline == null || deadline != All[1].Reset || (deadline-Now)?.TotalMinutes is not (> 59 and <= 60))
+            throw new InvalidOperationException("Moving debug deadline");
+        data = saved;
+        if (All[1].Reset != data.Select("")[1].Reset) throw new InvalidOperationException("Real debug deadline");
+        SetDebug(false);
+        Apply();
+    }
+
+    void CheckTray()
+    {
+        if (Application.Current.Windows.Count != 1 || !weekIcon || !hoursIcon ||
+            !tray.Text.Contains("62%") || !hoursTray.Text.Contains("23%"))
+            throw new InvalidOperationException("Native tray quotas");
+        var weekImage = tray.Icon;
+        var hoursImage = hoursTray.Icon;
+        var output = Environment.GetEnvironmentVariable("CODEXRING_PREVIEW");
+        if (!string.IsNullOrEmpty(output))
+        {
+            using var weekBitmap = weekImage!.ToBitmap();
+            using var hoursBitmap = hoursImage!.ToBitmap();
+            weekBitmap.Save(Path.Combine(output,"week.png"),System.Drawing.Imaging.ImageFormat.Png);
+            hoursBitmap.Save(Path.Combine(output,"hours.png"),System.Drawing.Imaging.ImageFormat.Png);
+        }
+        p.Center = 0;
+        Draw();
+        if (tray.Icon != weekImage || hoursTray.Icon != hoursImage)
+            throw new InvalidOperationException("Ring center changed the tray");
+        p.Center = 2;
+        p.Week = false;
+        Draw();
+        if (weekIcon || !hoursIcon) throw new InvalidOperationException("5h only");
+        p.Week = true;
+        p.Hours = false;
+        p.Used = true;
+        Draw();
+        if (!weekIcon || hoursIcon || !tray.Text.Contains("38%")) throw new InvalidOperationException("Week only");
+        p.Tray = false;
+        p.Hours = true;
+        Draw();
+        if (weekIcon || hoursIcon) throw new InvalidOperationException("Tray disabled");
+        p.Tray = true;
+        p.Used = false;
+        Draw();
     }
 
     static void SavePreview(FrameworkElement content,string name)

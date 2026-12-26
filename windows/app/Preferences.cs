@@ -14,10 +14,10 @@ sealed class Preferences
 {
     public const string Key = @"Software\CodexRing";
     public bool Used, Locked, Follow, HideMissing, Overlay, Login, Absolute, Alerts, Confetti, Updates, Install;
-    public bool Ring = true, Tray = true, Number = true, Strip = true, Week = true, Hours, AutoHide = true,
+    public bool Ring = true, Tray = true, Number = true, Week = true, Hours, AutoHide = true,
         Motion = true, Pace = true, Low = true, Restored = true, Prediction = true, Expiry = true;
     public int Size = 64, Center, Minutes = 1, Theme, Days = 7, Ticks = 1, Lead = 60, CardLead = 3;
-    public double? X, Y, StripX, StripY;
+    public double? X, Y;
     public double FollowX = 1, FollowY;
     public string Language = "", Pool = "", Project = "";
     public bool Costs;
@@ -103,13 +103,13 @@ sealed partial class RingWindow
             }
         }
         string[] windows = code switch {
-            "zh-Hans" => ["系统托盘", "托盘图标显示数字", "任务栏上方额度条", "重置位置", "暂无 Windows 更新", "开机启动设置失败"],
-            "zh-Hant" => ["系統匣", "圖示顯示數字", "工作列上方額度列", "重設位置", "暫無 Windows 更新", "啟動設定失敗"],
-            "ja" => ["システムトレイ", "アイコンに数値を表示", "タスクバー上の残量", "位置をリセット", "Windows 更新なし", "設定に失敗しました"],
-            "ko" => ["시스템 트레이", "아이콘에 숫자 표시", "작업 표시줄 위 한도", "위치 초기화", "Windows 업데이트 없음", "시작 설정 실패"],
-            _ => ["System tray", "Number on tray icon", "Quota strip above taskbar", "Reset position", "No Windows update", "Startup setting failed"]
+            "zh-Hans" => ["在任务栏通知区域显示", "在托盘图标中显示额度", "重置位置", "暂无 Windows 更新", "开机启动设置失败"],
+            "zh-Hant" => ["系統匣", "圖示顯示數字", "重設位置", "暫無 Windows 更新", "啟動設定失敗"],
+            "ja" => ["システムトレイ", "アイコンに数値を表示", "位置をリセット", "Windows 更新なし", "設定に失敗しました"],
+            "ko" => ["시스템 트레이", "아이콘에 숫자 표시", "위치 초기화", "Windows 업데이트 없음", "시작 설정 실패"],
+            _ => ["System tray", "Number on tray icon", "Reset position", "No Windows update", "Startup setting failed"]
         };
-        string[] keys = ["tray", "number", "strip", "position", "current", "loginFailed"];
+        string[] keys = ["tray", "number", "position", "current", "loginFailed"];
         for (int i = 0; i < keys.Length; i++) strings[keys[i]] = windows[i];
     }
 

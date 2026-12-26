@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Documents;
 using D = System.Drawing;
 using Microsoft.Win32;
+using Forms = System.Windows.Forms;
 
 namespace CodexRing;
 
@@ -43,44 +44,73 @@ sealed partial class RingWindow
     [DllImport("user32.dll")]
     static extern bool DestroyIcon(IntPtr hIcon);
 
-    string iconKey = "";
-    void TrayIcon(Quota? center)
+    // Keep each period on its own native notification icon even when the ring center changes.
+    bool weekIcon, hoursIcon;
+    void UpdateTray(Quota[] rows)
     {
-        string label = center == null ? "–" : $"{Value(center):0}";
-        var key = p.Number ? $"{label}/{center?.Used}" : "icon";
-        if (iconKey == key) return;
-        iconKey = key;
-        if (!p.Number)
+        var weekRow = rows.FirstOrDefault(q => q.Minutes == 10080);
+        var hoursRow = rows.FirstOrDefault(q => q.Minutes == 300);
+        weekIcon = p.Tray && (!p.Number || weekRow != null);
+        hoursIcon = p.Tray && p.Number && hoursRow != null;
+        if (weekIcon) PaintTray(tray,p.Number ? weekRow : null);
+        if (hoursIcon) PaintTray(hoursTray,hoursRow);
+        tray.Visible = weekIcon && !smoke;
+        hoursTray.Visible = hoursIcon && !smoke;
+    }
+
+    void PaintTray(Forms.NotifyIcon target, Quota? row)
+    {
+        string tip = "CodexRing";
+        if (row != null)
+        {
+            tip += " · " + Period(row) + "\n";
+            tip += row.Used == null ? SlotStatus(row) : Metric + " " + Percent(row) + "\n" +
+                (row.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"));
+        }
+        target.Text = tip[..Math.Min(127,tip.Length)];
+        string label = row?.Used == null ? "–" : QuotaState.Percent(Value(row),true);
+        var key = row == null ? "icon" : $"{label}/{row.Used}";
+        if (key.Equals(target.Tag)) return;
+        if (row == null)
         {
             using var stream = Application.GetResourceStream(new Uri("icon.png",UriKind.Relative)).Stream;
             using var source = new D.Bitmap(stream);
             using var scaled = new D.Bitmap(source,48,48);
-            SetIcon(scaled);
-            return;
+            SetIcon(target,scaled);
         }
-        using var bmp = new D.Bitmap(64,64);
-        using var g = D.Graphics.FromImage(bmp);
-        g.SmoothingMode = D.Drawing2D.SmoothingMode.AntiAlias;
-        g.TextRenderingHint = D.Text.TextRenderingHint.AntiAliasGridFit;
-        var color = ((SolidColorBrush)B(center?.Used switch {
-            null => "A2AEBD", >=90 => "F2727D", >=80 => "F4A24D", >=70 => "F2CE58", _ => "69B5F6"
-        })).Color;
-        using var fill = new D.SolidBrush(D.Color.FromArgb(color.R, color.G, color.B));
-        g.FillRoundedRectangle(fill, new D.Rectangle(0, 4, 64, 56), new D.Size(10,10));
-        using var font = new D.Font("Segoe UI", label.Length == 3 ? 32 : 43, D.FontStyle.Bold, D.GraphicsUnit.Pixel);
-        using var format = new D.StringFormat { Alignment = D.StringAlignment.Center,
-            LineAlignment = D.StringAlignment.Center, FormatFlags = D.StringFormatFlags.NoWrap };
-        g.DrawString(label, font, D.Brushes.Black, new D.PointF(32,30), format);
-        SetIcon(bmp);
+        else
+        {
+            using var bmp = new D.Bitmap(64,64);
+            using var g = D.Graphics.FromImage(bmp);
+            g.SmoothingMode = D.Drawing2D.SmoothingMode.AntiAlias;
+            g.TextRenderingHint = D.Text.TextRenderingHint.AntiAliasGridFit;
+            bool shortWindow = row.Minutes == 300;
+            var color = row.Used switch {
+                null => 0xA2AEBD, >=90 => 0xFF878E, >=80 => 0xFFB362, >=70 => 0xF9D564,
+                _ => shortWindow ? 0x69DBBF : 0x80C5FF
+            };
+            using var fill = new D.SolidBrush(D.Color.FromArgb(unchecked((int)0xff000000) | color));
+            if (shortWindow) g.FillEllipse(fill,0,0,64,64);
+            else g.FillRoundedRectangle(fill,new D.Rectangle(0,3,64,58),new D.Size(12,12));
+            using var font = new D.Font("Segoe UI",46,D.FontStyle.Bold,D.GraphicsUnit.Pixel);
+            using var format = new D.StringFormat { Alignment = D.StringAlignment.Center,
+                LineAlignment = D.StringAlignment.Center, FormatFlags = D.StringFormatFlags.NoWrap };
+            g.TranslateTransform(32,30);
+            if (label.Length == 3) g.ScaleTransform(shortWindow ? .61f : .68f,.9f);
+            else if (shortWindow && label.Length == 2) g.ScaleTransform(.91f,1f);
+            g.DrawString(label,font,D.Brushes.Black,D.PointF.Empty,format);
+            SetIcon(target,bmp);
+        }
+        target.Tag = key;
     }
 
-    void SetIcon(D.Bitmap bmp)
+    static void SetIcon(Forms.NotifyIcon target,D.Bitmap bmp)
     {
         var handle = bmp.GetHicon();
         try
         {
-            var old = tray.Icon;
-            tray.Icon = (D.Icon)D.Icon.FromHandle(handle).Clone();
+            var old = target.Icon;
+            target.Icon = (D.Icon)D.Icon.FromHandle(handle).Clone();
             old?.Dispose();
         }
         finally { DestroyIcon(handle); }
@@ -153,30 +183,8 @@ sealed partial class RingWindow
             q.Used == null ? $"{Period(q)}  {SlotStatus(q)}" :
             $"{Period(q)}  {Metric} {Percent(q)}  ·  " + (q.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"))));
         face.ToolTip = tip;
-        if (p.Tray || smoke) TrayIcon(center);
-        var trayTip = !p.Number ? "CodexRing" : "CodexRing\n" + string.Join(" | ",rows.Select(q =>
-            $"{Period(q)} {Metric} {Percent(q)}")) + (Invalid ? "\n" + State : "");
+        UpdateTray(rows);
         System.Windows.Automation.AutomationProperties.SetName(face,tip +
             (rows.Length == 2 ? "\n"+L("settings.ring.center")+" "+Period(center ?? (p.Center == 1 ? rows[^1] : rows[0])) : ""));
-        tray.Text = trayTip[..Math.Min(127,trayTip.Length)];
-        tray.Visible = p.Tray && !smoke;
-
-        var line = new StackPanel { Orientation = Orientation.Horizontal };
-        line.Children.Add(Text("◉", 16, center == null ? Soft : Hue(center.Used!.Value), true));
-        line.Children.Add(Text("  " + (debug ? L("debug.badge") : Metric) + "  ", 12, Soft));
-        if (rows.Length == 0) line.Children.Add(Text("—",14,Ink,true));
-        foreach (var q in rows)
-        {
-            if (q != rows[0]) line.Children.Add(Text("   │   ",12,Soft));
-            line.Children.Add(Text(Period(q) + " ",12,Ink));
-            line.Children.Add(Text(Percent(q),14,q.Used == null ? Soft : q.Used < 70 ? Accent : Hue(q.Used.Value),true));
-        }
-        var pill = Box(line,Paper,16,0);
-        pill.Padding = new(12,5,12,5);
-        pill.BorderBrush = Line;
-        pill.BorderThickness = new(1);
-        strip.Content = pill;
-        strip.ToolTip = tip;
-        if (!smoke) PlaceStrip();
     }
 }

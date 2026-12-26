@@ -83,6 +83,23 @@ using (var net = new Connectivity())
     Expect("F03 reconnect once", net.SetOffline(false) && !net.SetOffline(false) && !net.Token.IsCancellationRequested && old.IsCancellationRequested);
 }
 Expect("U05 precision", QuotaState.Percent(26.5) == 26.5.ToString("0.0")+"%" && QuotaState.Percent(26.5,true) == "27");
+Expect("U05 integer endpoints",QuotaState.Percent(0) == "0%" && QuotaState.Percent(100) == "100%" &&
+    QuotaState.Percent(0.01) == "0%" && QuotaState.Percent(99.95,true) == "100");
+Expect("Q06 explicit empty map",Parse("""{"rateLimitsByLimitId":{},"rateLimits":{"primary":{"windowDurationMins":300,"usedPercent":10}}}""").Length == 0);
+Expect("Q06 null map",Parse("""{"rateLimitsByLimitId":null,"rateLimits":{"primary":{"windowDurationMins":300,"usedPercent":10}}}""")
+    is [{Minutes:300,Used:10}]);
+Expect("Q06 fractional duration",Parse("""{"rateLimits":{"primary":{"windowDurationMins":300.2,"usedPercent":2}}}""").Length == 0);
+var labeled = Snapshot.Parse(JsonNode.Parse("""{"rateLimitsByLimitId":{"alpha":{"limitName":"Premium","secondary":{"windowDurationMins":300,"usedPercent":50}}}}"""),null);
+Expect("Q05 label and legacy alias",labeled.Labels["alpha"] == "Premium" && labeled.Select("alpha/secondary").Single().Used == 50);
+Expect("Q07 unknown never selected",QuotaState.Center([new(10080,0,null),new(300,null,null)],2,7,now)?.Minutes == 10080);
+Expect("Q07 earlier by 100 ms",QuotaState.Center([new(10080,60,now.AddMinutes(10080-180)),new(300,50,now.AddMinutes(180).AddMilliseconds(100))],2,7,now)?.Minutes == 300);
+Expect("T02 invalid reset",Pace.Calculate(new(300,50,null),now,7) == null && Pace.Calculate(new(300,80,now.AddMinutes(301)),now,7) == null);
+Expect("T02 balanced to reset",Pace.Calculate(new(300,20,now.AddMinutes(240)),now,7) is { Exhaustion:null });
+var unknown = Snapshot.Parse(JsonNode.Parse("""{"rateLimitResetCredits":{"credits":[{"status":"available"},{"status":"used","expiresAt":1900000000}]}}"""),null);
+Expect("T06 unknown total",!unknown.CountKnown && unknown.MissingDates == 1 && unknown.Cards.Length == 0);
+var credits = Snapshot.Parse(JsonNode.Parse("""{"rateLimitResetCredits":{"availableCount":4,"credits":[{"status":"available","expiresAt":1900000000},{"status":"available","expiresAt":1800000000},{"status":"available"}]}}"""),null);
+Expect("T06 partial credit details",credits.CountKnown && credits.Count == 4 && credits.MissingDates == 1 && credits.Cards.Length == 2 && credits.Cards[0] > credits.Cards[1]);
+Expect("T06 zero total",Snapshot.Parse(JsonNode.Parse("""{"rateLimitResetCredits":{"availableCount":0,"credits":[{"status":"available"}]}}"""),null) is {CountKnown:true,Count:0});
 await ParityTests.Run(Expect);
 if (failures.Count > 0) { Console.Error.WriteLine(string.Join("\n",failures)); Environment.ExitCode = 1; return; }
 using (var key = System.Security.Cryptography.ECDsa.Create())

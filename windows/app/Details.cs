@@ -132,7 +132,7 @@ sealed partial class RingWindow
             x = w.Left+w.ActualWidth+8;
             y = w.Top+(w.ActualHeight-height)/2;
             if (x+width > area.Right-8) x = w.Left-width-8;
-            if (x < area.Left+8 || w == strip)
+            if (x < area.Left+8)
             {
                 x = w.Left+(w.ActualWidth-width)/2;
                 y = w.Top-height-8;

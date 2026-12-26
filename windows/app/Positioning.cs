@@ -98,25 +98,9 @@ sealed partial class RingWindow
         return new(a.Left/dpi.DpiScaleX,a.Top/dpi.DpiScaleY,a.Width/dpi.DpiScaleX,a.Height/dpi.DpiScaleY);
     }
 
-    void PlaceStrip()
+    void Remember()
     {
-        if (!p.Strip) { strip.Hide(); return; }
-        if (!strip.IsVisible)
-        {
-            strip.Left = p.StripX ?? SystemParameters.WorkArea.Right - 200;
-            strip.Top = p.StripY ?? SystemParameters.WorkArea.Bottom - 50;
-            strip.Show();
-        }
-        strip.UpdateLayout();
-        var a = WorkArea(strip);
-        strip.Left = Math.Clamp(p.StripX ?? a.Right-strip.ActualWidth-16,a.Left,Math.Max(a.Left,a.Right-strip.ActualWidth));
-        strip.Top = Math.Clamp(p.StripY ?? a.Bottom-strip.ActualHeight-12,a.Top,Math.Max(a.Top,a.Bottom-strip.ActualHeight));
-    }
-
-    void Remember(Window w)
-    {
-        if (w == strip) { p.StripX = w.Left; p.StripY = w.Top; }
-        else if (host is {} r)
+        if (host is {} r)
         {
             var travel = Travel(r,Width);
             p.FollowX = Math.Clamp((Left-travel.Left)/Math.Max(1,travel.Width),0,1);

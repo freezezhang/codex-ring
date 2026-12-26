@@ -213,11 +213,10 @@ sealed partial class RingWindow
                 Switch("settings.ring.show",p.Ring,v => p.Ring = v);
                 Switch("tray",p.Tray,v => p.Tray = v);
                 Switch("number",p.Number,v => p.Number = v,p.Tray);
-                Switch("strip",p.Strip,v => p.Strip = v);
                 Pick("settings.metric.picker",[L("settings.metric.remaining"),L("settings.metric.used")],p.Used ? 1 : 0,i => p.Used = i == 1);
                 Pick("settings.theme.picker",[L("theme.system"),L("theme.light"),L("theme.dark")],p.Theme,i => p.Theme = i);
                 Row("position",Button(L("position"),() => Change(() => {
-                    p.X = p.Y = p.StripX = p.StripY = null; p.FollowX = 1; p.FollowY = 0;
+                    p.X = p.Y = null; p.FollowX = 1; p.FollowY = 0;
                 })));
                 break;
             case 2:

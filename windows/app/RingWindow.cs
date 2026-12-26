@@ -21,7 +21,7 @@ sealed partial class RingWindow : Window
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly Forms.NotifyIcon tray = new();
     readonly Grid face = new();
-    readonly Window strip = new();
+    readonly Forms.NotifyIcon hoursTray = new();
     readonly bool smoke;
     bool busy, debug, moving;
     double week = 38, hours = 77;
@@ -89,52 +89,46 @@ sealed partial class RingWindow : Window
         p = test ? new() { Language = "zh-Hans" } : Preferences.Load();
         Translate();
         Icon = new BitmapImage(new Uri("pack://application:,,,/icon.png"));
-        foreach (var w in new[] { this, strip })
-        {
-            w.Title = w == this ? "CodexRing" : "CodexRing · " + L("strip");
-            w.WindowStyle = WindowStyle.None;
-            w.ResizeMode = ResizeMode.NoResize;
-            w.ShowInTaskbar = w.ShowActivated = false;
-            w.Topmost = w.AllowsTransparency = true;
-            w.Background = Brushes.Transparent;
-            w.Icon = Icon;
-            w.Closing += (_, e) => {
-                if (stop.IsCancellationRequested || Dispatcher.HasShutdownStarted || smoke) return;
-                e.Cancel = true;
-                Dispatcher.BeginInvoke(Quit);
-            };
-            w.UseLayoutRounding = true;
-            w.MouseRightButtonUp += (_, _) => Menu(w);
-            Point? down = null;
-            w.MouseLeftButtonDown += (_, e) => { down = e.GetPosition(w); };
-            w.MouseMove += (_, e) => {
-                if (down == null || e.LeftButton != MouseButtonState.Pressed || moving || p.Locked ||
-                    (w == this && p.Overlay) || (down.Value - e.GetPosition(w)).Length < 4) return;
-                down = null;
-                moving = true;
-                tuckTimer.Stop();
-                try { w.DragMove(); Remember(w); }
-                finally { moving = false; Position(); }
-            };
-            w.MouseLeftButtonUp += (_, _) => {
-                if (down == null || moving) return;
-                down = null;
-                if (w == this && overlayActive) { InvokeUsage(); return; }
-                TogglePanel(w);
-            };
-        }
-        Background = null;
+        Title = "CodexRing";
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = ShowActivated = false;
+        Topmost = AllowsTransparency = true;
+        Closing += (_, e) => {
+            if (stop.IsCancellationRequested || Dispatcher.HasShutdownStarted || smoke) return;
+            e.Cancel = true;
+            Dispatcher.BeginInvoke(Quit);
+        };
+        UseLayoutRounding = true;
+        MouseRightButtonUp += (_, _) => Menu();
+        Point? down = null;
+        MouseLeftButtonDown += (_, e) => { down = e.GetPosition(this); };
+        MouseMove += (_, e) => {
+            if (down == null || e.LeftButton != MouseButtonState.Pressed || moving || p.Locked ||
+                p.Overlay || (down.Value - e.GetPosition(this)).Length < 4) return;
+            down = null;
+            moving = true;
+            tuckTimer.Stop();
+            try { DragMove(); Remember(); }
+            finally { moving = false; Position(); }
+        };
+        MouseLeftButtonUp += (_, _) => {
+            if (down == null || moving) return;
+            down = null;
+            if (overlayActive) { InvokeUsage(); return; }
+            TogglePanel(this);
+        };
         face.RenderTransform = slide;
         Content = new Grid { ClipToBounds = true, Children = { face } };
         tuckTimer.Tick += (_, _) => { tuckTimer.Stop(); if (CanTuck) { Slide(true); Position(); } };
         face.MouseLeave += (_, _) => ScheduleTuck();
         ToolTipService.SetInitialShowDelay(face, 350);
         ToolTipService.SetShowDuration(face, 30000);
-        strip.SizeToContent = SizeToContent.WidthAndHeight;
-        tray.MouseClick += (_, e) => Dispatcher.BeginInvoke(() => {
-            if (e.Button == Forms.MouseButtons.Left) TogglePanel(null);
-            else if (e.Button == Forms.MouseButtons.Right) Menu(null);
-        });
+        foreach (var icon in new[] { tray, hoursTray })
+            icon.MouseClick += (_, e) => Dispatcher.BeginInvoke(() => {
+                if (e.Button == Forms.MouseButtons.Left) TogglePanel(null);
+                else if (e.Button == Forms.MouseButtons.Right) Menu();
+            });
         tracking.Tick += (_, _) => Position();
         timer.Tick += (_, _) => Tick();
         MouseEnter += (_, _) => { if (p.AutoHide && !p.Follow && !p.Overlay) Position(); };
@@ -165,7 +159,7 @@ sealed partial class RingWindow : Window
         UpdatePanel();
     }
 
-    void Menu(Window? source)
+    void Menu()
     {
         var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
         void Add(string key, Action action, bool check = false, bool enabled = true)
@@ -179,11 +173,6 @@ sealed partial class RingWindow : Window
         Add("menu.pin",() => Change(() => p.Locked = !p.Locked),p.Overlay || p.Locked,!p.Overlay);
         Add(p.Ring ? "menu.hideRing" : "settings.ring.show",() => Change(() => p.Ring = !p.Ring));
         Add("common.settings",Settings);
-        if (source != this)
-        {
-            menu.Items.Add(new Separator());
-            Add("strip",() => Change(() => p.Strip = !p.Strip),p.Strip);
-        }
         menu.Items.Add(new Separator());
         Add("menu.quit",Quit);
         menuOpen = true;
@@ -200,9 +189,12 @@ sealed partial class RingWindow : Window
         NetworkChange.NetworkAvailabilityChanged -= AvailabilityChanged;
         stop.Cancel();
         network.Dispose();
-        tray.Visible = false;
-        tray.Icon?.Dispose();
-        tray.Dispose();
+        foreach (var icon in new[] { tray, hoursTray })
+        {
+            icon.Visible = false;
+            icon.Icon?.Dispose();
+            icon.Dispose();
+        }
         Application.Current.Shutdown();
     }
 
