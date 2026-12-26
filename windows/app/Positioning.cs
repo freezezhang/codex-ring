@@ -26,18 +26,48 @@ sealed partial class RingWindow
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+    static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder name,int count);
+
+    [ComImport, Guid("A5CD92FF-29BE-454C-8D04-D82879FB3F1B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IVirtualDesktopManager
+    {
+        [PreserveSig] int IsWindowOnCurrentVirtualDesktop(IntPtr hwnd,[MarshalAs(UnmanagedType.Bool)] out bool current);
+    }
+    IVirtualDesktopManager? desktops;
+    long retryDesktop;
+    bool? OnCurrentDesktop(IntPtr hwnd)
+    {
+        if (Environment.TickCount64 < retryDesktop) return null;
+        try
+        {
+            desktops ??= (IVirtualDesktopManager)Activator.CreateInstance(Type.GetTypeFromCLSID(
+                new Guid("AA509086-5CA9-4C25-8F95-589D3C07B48A"),true)!)!;
+            if (desktops.IsWindowOnCurrentVirtualDesktop(hwnd,out bool current)==0) return current;
+        }
+        catch (COMException) { }
+        catch (InvalidCastException) { }
+        desktops = null;
+        retryDesktop = Environment.TickCount64+5000;
+        return null; // Explorer restarting or unavailable. Use the DWM cloaking flag.
+    }
+
+    static bool Cloaked(IntPtr hwnd) =>
+        DwmGetWindowAttribute(hwnd,14,out int flags,4)==0 && flags!=0;
+    static bool Unavailable(bool? current,bool cloaked) => current==false || cloaked;
     [DllImport("user32.dll")] static extern bool EnumWindows(Visit callback, IntPtr state);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int id);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int length);
     delegate bool Visit(IntPtr hwnd, IntPtr state);
 
-    bool overlayActive, searching;
+    bool overlayActive, searching, wasOverlay;
     Rect? host;
     IntPtr currentHost;
     AutomationElement? usage;
     bool overlayError, probeDenied;
     long fullScans;
-    string OverlayStatus => currentHost==IntPtr.Zero ? "hostAbsent" : overlayError ? "pressFailed" :
+    string OverlayStatus => currentHost==IntPtr.Zero ? (hiddenHost ? "hostHidden" : "hostAbsent") : overlayError ? "pressFailed" :
         probeDenied ? "accessMissing" : overlayActive ? "login.enabled" : "controlMissing";
     Forms.Screen? fullScreen;
     Point? fullscreenPoint;
@@ -45,6 +75,7 @@ sealed partial class RingWindow
     Point? usageOffset;
     Point frameOrigin;
     Size hostSize;
+    double hostDpi;
     long probe;
     int backoff = 1;
     int hostGeneration;
@@ -83,7 +114,7 @@ sealed partial class RingWindow
     }
 
     bool CanTuck => edge >= 0 && p.AutoHide && !p.Follow && !p.Overlay && !moving &&
-        !menuOpen && panel == null && settings == null && debugWindow == null && !face.IsMouseOver && IsVisible;
+        !menuOpen && panel == null && settings == null && debugWindow == null && !face.IsMouseOver && !face.IsKeyboardFocusWithin && IsVisible;
 
     void ScheduleTuck()
     {
@@ -140,7 +171,10 @@ sealed partial class RingWindow
         if (pid==Environment.ProcessId) return;
         var screen=Forms.Screen.FromHandle(foreground);
         // Borderless windows span the display. Ignore ordinary maximized windows with captions.
-        bool covers=GetWindowRect(foreground,out var bounds) && CoversScreen(bounds,screen.Bounds) &&
+        var name = new System.Text.StringBuilder(64);
+        GetClassName(foreground,name,name.Capacity);
+        bool covers=foreground!=GetShellWindow() && name.ToString() is not ("Progman" or "WorkerW" or "Shell_TrayWnd") &&
+            GetWindowRect(foreground,out var bounds) && CoversScreen(bounds,screen.Bounds) &&
             !(IsZoomed(foreground) && ((long)GetWindowStyle(foreground,-16)&0x00C00000)!=0) &&
             ((long)GetWindowStyle(foreground,-20)&0x80)==0;
         var next = covers ? screen : null;
@@ -152,6 +186,17 @@ sealed partial class RingWindow
         new(Math.Clamp(preferred.X,a.Left,Math.Max(a.Left,a.Right-size)),
             Math.Clamp(preferred.Y,a.Top,Math.Max(a.Top,a.Bottom-size)));
 
+    static Rect LogicalArea(System.Drawing.Rectangle bounds,DpiScale dpi) =>
+        new(bounds.X/dpi.DpiScaleX,bounds.Y/dpi.DpiScaleY,bounds.Width/dpi.DpiScaleX,bounds.Height/dpi.DpiScaleY);
+
+    Point FreeAnchor(Rect area, bool temporary)
+    {
+        var saved = p.FreeU is {} u && p.FreeV is {} v ?
+            new Point(area.X+area.Width*u-Width/2,area.Y+area.Height*v-Height/2) :
+            new Point(p.X ?? area.Right-108,p.Y ?? area.Top+100);
+        return FreeOrigin(area,Width,temporary ? fullscreenPoint ?? saved : saved);
+    }
+
     (Rect,Point) FreePlacement()
     {
         ObserveFullScreen();
@@ -160,10 +205,10 @@ sealed partial class RingWindow
             ?? Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
         var bounds = fullScreen!=null ? screen.Bounds : screen.WorkingArea;
         var dpi=VisualTreeHelper.GetDpi(this);
-        var a=new Rect(bounds.X/dpi.DpiScaleX,bounds.Y/dpi.DpiScaleY,bounds.Width/dpi.DpiScaleX,bounds.Height/dpi.DpiScaleY);
-        Point origin = p.FreeU is {} u && p.FreeV is {} v ?
-            new(a.X+a.Width*u-Width/2,a.Y+a.Height*v-Height/2) : new(p.X ?? a.Right-108,p.Y ?? a.Top+100);
-        return (a,FreeOrigin(a,Width,fullScreen!=null ? fullscreenPoint ?? origin : origin));
+        // Use the window's current transform for the first move. WPF reports the new scale
+        // on arrival. Recompute from the saved fractions without persisting the fallback.
+        var a=LogicalArea(bounds,dpi);
+        return (a,FreeAnchor(a,fullScreen!=null));
     }
 
     static bool IsContent(Bounds b,double scale,bool owned,bool tool) => !owned && !tool &&
@@ -199,7 +244,7 @@ sealed partial class RingWindow
             }
             if (!IsContent(b,scale,false,false)) return true;
             retained.Add(hwnd);
-            if (DwmGetWindowAttribute(hwnd,14,out int cloaked,4)==0 && cloaked!=0)
+            if (Unavailable(OnCurrentDesktop(hwnd),Cloaked(hwnd)))
             {
                 hiddenHost = true;
                 return true;
@@ -216,8 +261,9 @@ sealed partial class RingWindow
     {
         if (moving || smoke) return;
         var h = p.Ring && (p.Follow || p.Overlay) ? FindHost() : IntPtr.Zero;
-        if (currentHost != h || !p.Overlay && (usage != null || usageOffset != null))
+        if (currentHost != h || wasOverlay != p.Overlay)
         {
+            wasOverlay = p.Overlay;
             hostGeneration++;
             overlayError = probeDenied = false;
             usageOffset = null; usage = null; probe = 0; backoff = 1;
@@ -230,9 +276,10 @@ sealed partial class RingWindow
             host = new Rect(b.Left/dpi.DpiScaleX,b.Top/dpi.DpiScaleY,
                 (b.Right-b.Left)/dpi.DpiScaleX,(b.Bottom-b.Top)/dpi.DpiScaleY);
             frameOrigin = host.Value.TopLeft;
-            if (hostSize != host.Value.Size)
+            if (hostSize != host.Value.Size || hostDpi != dpi.DpiScaleX)
             {
                 hostSize = host.Value.Size;
+                hostDpi = dpi.DpiScaleX;
                 usageOffset = null;
                 usage = null;
                 hostGeneration++;
@@ -240,7 +287,7 @@ sealed partial class RingWindow
                 probe = 0;
             }
             var screen = Forms.Screen.FromHandle(h).Bounds;
-            var viewport = new Rect(screen.X/dpi.DpiScaleX,screen.Y/dpi.DpiScaleY,screen.Width/dpi.DpiScaleX,screen.Height/dpi.DpiScaleY);
+            var viewport = LogicalArea(screen,dpi);
             var visible = Rect.Intersect(host.Value,viewport);
             if (visible.IsEmpty || visible.Width < Width || visible.Height < Height)
             {
@@ -294,7 +341,8 @@ sealed partial class RingWindow
 
     static bool OwnedBy(AutomationElement element,IntPtr hwnd)
     {
-        for (AutomationElement? at=element; at!=null; at=TreeWalker.RawViewWalker.GetParent(at))
+        int depth = 0;
+        for (AutomationElement? at=element; at!=null && depth++<16; at=TreeWalker.RawViewWalker.GetParent(at))
         {
             int handle=at.Current.NativeWindowHandle;
             if (handle==hwnd.ToInt64()) return true;
@@ -388,8 +436,8 @@ sealed partial class RingWindow
             rect.Width > 100*dpi.DpiScaleX || rect.Height > 64*dpi.DpiScaleY ||
             rect.Left < bounds.Left || rect.Top < bounds.Top || rect.Right > bounds.Right || rect.Bottom > bounds.Bottom)
             return false;
-        return rect.Left <= bounds.Left+320*dpi.DpiScaleX && rect.Bottom >= bounds.Bottom-300*dpi.DpiScaleY
-            || rect.Left <= bounds.Left+500*dpi.DpiScaleX && rect.Bottom >= bounds.Bottom-64*dpi.DpiScaleY;
+        return rect.Right <= bounds.Left+320*dpi.DpiScaleX && rect.Top >= bounds.Bottom-300*dpi.DpiScaleY
+            || rect.Right <= bounds.Left+500*dpi.DpiScaleX && rect.Top >= bounds.Bottom-64*dpi.DpiScaleY;
     }
 
     async void InvokeUsage()
@@ -397,6 +445,7 @@ sealed partial class RingWindow
         var target = usage;
         var h = currentHost;
         if (target==null || usageOffset is not {} offset || h==IntPtr.Zero) return;
+        if (Unavailable(OnCurrentDesktop(h),Cloaked(h))) { Position(); return; }
         var generation=hostGeneration;
         var dpi=VisualTreeHelper.GetDpi(this);
         var screenCenter = PointToScreen(new Point(Width/2,Height/2));
@@ -404,7 +453,7 @@ sealed partial class RingWindow
         {
             await Task.Run(() => {
                 if (!GetWindowRect(h,out var b) || IsIconic(h) || !IsWindowVisible(h) ||
-                    DwmGetWindowAttribute(h,14,out int cloaked,4)==0 && cloaked!=0 ||
+                    Cloaked(h) ||
                     Validate(target,h,b,dpi) is not {} match || (match.Offset-offset).Length>1 ||
                     Math.Abs(screenCenter.X-b.Left-(match.Offset.X+13)*dpi.DpiScaleX)>2 ||
                     Math.Abs(screenCenter.Y-b.Top-(match.Offset.Y+13)*dpi.DpiScaleY)>2)

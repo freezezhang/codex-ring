@@ -267,7 +267,18 @@ sealed partial class RingWindow
             case 5:
                 Section("settings.alerts.section");
                 Switch("settings.alerts.toggle",p.Alerts,v => p.Alerts = v);
-                if (p.Alerts) SystemRows(NotificationState(),"settings.alerts.notificationSettings","notifications");
+                if (p.Alerts)
+                {
+                    var state = NotificationState();
+                    SystemRows(state,"settings.alerts.notificationSettings","notifications");
+                    var test = Button(L("testNotice"),() => {
+                        if (!Balloon("CodexRing",L("noticeBody"))) MessageBox.Show(L("noticeFailed"));
+                    });
+                    test.IsEnabled = !smoke && state != "notificationsDisabled";
+                    test.HorizontalAlignment = HorizontalAlignment.Left;
+                    test.Margin = new(16,0,0,10);
+                    group.Children.Add(test);
+                }
                 Switch("settings.alerts.low",p.Low,v => p.Low = v,p.Alerts);
                 if (p.Alerts && p.Low) Row("settings.alerts.low.threshold",Text("10%   /   5%   /   1%",14,Soft));
                 Switch("settings.alerts.prediction",p.Prediction,v => p.Prediction = v,p.Alerts);
@@ -312,13 +323,14 @@ sealed partial class RingWindow
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     void Login(bool on)
     {
-        try
-        {
+        if (!WriteStartup(on,Environment.ProcessPath,command => {
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (on) key.SetValue("CodexRing","\"" + Environment.ProcessPath + "\"");
+            if (command != null) key.SetValue("CodexRing",command);
             else key.DeleteValue("CodexRing",false);
-        }
-        catch (Exception) { MessageBox.Show(L("loginFailed")); }
+        },() => {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+            return key?.GetValue("CodexRing",null,RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+        })) MessageBox.Show(L("loginFailed"));
     }
 
     static void Browse(string suffix) => Process.Start(new ProcessStartInfo("https://github.com/freezezhang/codex-ring"+suffix) { UseShellExecute = true });

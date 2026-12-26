@@ -2,6 +2,7 @@ param([switch]$Live, [switch]$Smoke, [switch]$NativeChecks)
 $ErrorActionPreference = 'Stop'
 $dotnet = Join-Path (Split-Path $PSScriptRoot) 'build\dotnet\dotnet.exe'
 if (!(Test-Path $dotnet)) { $dotnet = 'dotnet' }
+else { $env:DOTNET_ROOT = Split-Path $dotnet }
 & $dotnet build "$PSScriptRoot\app" -c Release
 if ($LASTEXITCODE) { throw 'Build failed' }
 $options = @()

@@ -12,7 +12,14 @@ sealed partial class RingWindow
 {
     Window? debugWindow;
     TextBox? diagnostics;
-    bool showDiagnostics;
+    bool showDiagnostics, previewBoth;
+
+    void PreviewBoth(bool value)
+    {
+        if (previewBoth == value) return;
+        previewBoth = value;
+        Present();
+    }
 
     void ShowDebug()
     {
@@ -21,7 +28,7 @@ sealed partial class RingWindow
             debugWindow = new Window { Width=500,Height=Math.Min(706,SystemParameters.WorkArea.Height-32),
                 MinWidth=470,MinHeight=380,Icon=Icon,WindowStartupLocation=WindowStartupLocation.CenterScreen,
                 FontSize=14,FontFamily=new("Segoe UI, Microsoft YaHei UI") };
-            debugWindow.Closed += (_,_) => { diagnostics=null; debugWindow=null; ScheduleTuck(); };
+            debugWindow.Closed += (_,_) => { diagnostics=null; debugWindow=null; PreviewBoth(false); ScheduleTuck(); };
             debugWindow.KeyDown += (_,e) => { if (e.Key==Key.Escape) debugWindow?.Close(); };
             BuildDebug();
             debugWindow.Show();
@@ -105,13 +112,23 @@ sealed partial class RingWindow
             input.KeyDown += (_,e) => { if (e.Key==Key.Enter) { Accept(); e.Handled=true; } };
         }
         Toggle("debug.enable",debug,SetDebug);
+        Toggle("previewBoth",previewBoth,PreviewBoth,debug);
         Header("debug.used.section");
         Usage("debug.used.week",week,v=>week=v);
         Usage("debug.used.fiveHours",hours,v=>hours=v);
         Header("debug.periods.section");
-        Toggle("debug.periods.week",!HasHours || p.Week,v=>Change(()=>p.Week=v),HasHours && p.Hours);
-        Toggle("debug.periods.fiveHours",HasHours && p.Hours,v=>Change(()=>p.Hours=v),HasHours && p.Week);
+        Toggle("debug.periods.week",previewBoth || !HasHours || p.Week,v=>Change(()=>p.Week=v),!previewBoth && HasHours && p.Hours);
+        Toggle("debug.periods.fiveHours",previewBoth || HasHours && p.Hours,v=>Change(()=>p.Hours=v),!previewBoth && HasHours && p.Week);
         Header("debug.window.section");
+        var focus = Button(L("focusRing"),() => {
+            if (!IsVisible) return;
+            Slide(false);
+            Activate();
+            Keyboard.Focus(face);
+        });
+        focus.IsEnabled = p.Ring;
+        focus.HorizontalAlignment = HorizontalAlignment.Left;
+        root.Children.Add(focus);
         Toggle("debug.window.diagnostics",showDiagnostics,v=>showDiagnostics=v);
         diagnostics=null;
         if (showDiagnostics)

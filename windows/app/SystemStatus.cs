@@ -39,6 +39,19 @@ sealed partial class RingWindow
         };
     }
 
+    // Read back the exact value Windows will use. Never claim success after a failed or ignored write.
+    static bool WriteStartup(bool on, string? exe, Action<string?> write, Func<string?> read)
+    {
+        if (on && string.IsNullOrWhiteSpace(exe)) return false;
+        try
+        {
+            var command = on ? $"\"{exe}\"" : null;
+            write(command);
+            return string.Equals(command,read(),StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception) { return false; }
+    }
+
     static string StartupState()
     {
         try
@@ -71,6 +84,13 @@ sealed partial class RingWindow
     {
         void Local(string key,string en,string zh,string tw,string ja,string ko) =>
             strings[key] = language switch { "zh-Hans"=>zh,"zh-Hant"=>tw,"ja"=>ja,"ko"=>ko,_=>en };
+        Local("previewBoth","Preview both tray icons","预览双周期托盘图标","預覽雙週期系統匣圖示","両方のトレイアイコンをプレビュー","두 트레이 아이콘 미리 보기");
+        Local("previewBoth.help","Only while this debug window is open","仅在调试窗口打开时生效，不更改显示偏好","僅在偵錯視窗開啟時生效","このデバッグ画面を閉じると元に戻ります","디버그 창을 닫으면 복원됩니다");
+        Local("focusRing","Focus ring","聚焦圆环","聚焦圓環","リングにフォーカス","링에 포커스");
+        Local("testNotice","Send test notification","发送测试通知","傳送測試通知","テスト通知を送信","테스트 알림 보내기");
+        Local("noticeBody","Test notification","测试通知","測試通知","テスト通知","테스트 알림");
+        Local("noticeFailed","Could not send notification","无法发送通知","無法傳送通知","通知を送信できません","알림 전송 실패");
+        Local("hostHidden","Codex window hidden","Codex 窗口当前不可见","Codex 視窗目前不可見","Codex ウィンドウは非表示です","Codex 창 숨김");
         Local("hostAbsent","No Codex window","未找到 Codex 窗口","找不到 Codex 視窗","Codex ウィンドウなし","Codex 창 없음");
         Local("controlMissing","Following · control unavailable","普通跟随，未找到用量按钮","一般跟隨，找不到用量按鈕","追従中 · 使用量ボタンなし","일반 추적 · 사용량 버튼 없음");
         Local("pressFailed","Could not open usage","无法打开用量菜单","無法開啟用量選單","使用量を開けません","사용량을 열 수 없음");

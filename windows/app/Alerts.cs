@@ -49,17 +49,47 @@ sealed partial class RingWindow
         finally { checking = false; UpdateStatus(); }
     }
 
-    void Balloon(string title, string text)
+    // A regular icon can be hidden on any refresh. Keep temporary notification lifetime independent.
+    Forms.NotifyIcon? temporaryIcon;
+    readonly System.Windows.Threading.DispatcherTimer iconExpiry = new() { Interval = TimeSpan.FromSeconds(10) };
+
+    void ReleaseTemporaryIcon()
     {
-        if (NotificationState() == "notificationsDisabled") return;
-        var target = hoursTray.Visible && !tray.Visible ? hoursTray : tray;
-        if (!target.Visible) { PaintTray(target,null); target.Visible = true; }
-        target.ShowBalloonTip(6000,title,text,Forms.ToolTipIcon.Info);
-        if (!p.Tray) _ = HideLater();
-        async Task HideLater()
+        iconExpiry.Stop();
+        if (temporaryIcon == null) return;
+        temporaryIcon.Visible = false;
+        temporaryIcon.Icon?.Dispose();
+        temporaryIcon.Dispose();
+        temporaryIcon = null;
+    }
+
+    Forms.NotifyIcon NotificationIcon()
+    {
+        if (tray.Visible) return tray;
+        if (hoursTray.Visible) return hoursTray;
+        iconExpiry.Stop();
+        if (temporaryIcon == null)
         {
-            await Task.Delay(10000);
-            if (!stop.IsCancellationRequested && !p.Tray) tray.Visible = false;
+            temporaryIcon = new();
+            PaintTray(temporaryIcon,null);
+            temporaryIcon.Visible = !smoke;
+        }
+        iconExpiry.Start();
+        return temporaryIcon;
+    }
+
+    bool Balloon(string title, string text)
+    {
+        if (smoke || stop.IsCancellationRequested || NotificationState() == "notificationsDisabled") return false;
+        try
+        {
+            NotificationIcon().ShowBalloonTip(6000,title,text,Forms.ToolTipIcon.Info);
+            return true;
+        }
+        catch (Exception)
+        {
+            ReleaseTemporaryIcon();
+            return false;
         }
     }
 

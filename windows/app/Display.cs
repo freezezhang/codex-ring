@@ -74,9 +74,10 @@ sealed partial class RingWindow
     {
         var weekRow = rows.FirstOrDefault(q => q.Minutes == 10080);
         var hoursRow = rows.FirstOrDefault(q => q.Minutes == 300);
-        weekIcon = p.Tray && (!p.Number || weekRow != null);
-        hoursIcon = p.Tray && p.Number && hoursRow != null;
-        if (weekIcon) PaintTray(tray,p.Number ? weekRow : null);
+        bool show = previewBoth || p.Tray, numbers = previewBoth || p.Number;
+        weekIcon = show && (!numbers || weekRow != null);
+        hoursIcon = show && numbers && hoursRow != null;
+        if (weekIcon) PaintTray(tray,numbers ? weekRow : null);
         if (hoursIcon) PaintTray(hoursTray,hoursRow);
         tray.Visible = weekIcon && !smoke;
         hoursTray.Visible = hoursIcon && !smoke;
@@ -87,6 +88,7 @@ sealed partial class RingWindow
         string tip = "CodexRing";
         if (row != null)
         {
+            if (debug) tip += " · " + L("debug.badge");
             tip += " · " + Period(row) + "\n";
             tip += row.Used == null ? SlotStatus(row) : Metric + " " + Percent(row) + "\n" +
                 (row.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"));

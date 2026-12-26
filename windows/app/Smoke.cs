@@ -38,6 +38,9 @@ sealed partial class RingWindow
             if (!EligibleControl(new Rect(302,842,30,30),bounds,dpi) ||
                 EligibleControl(new Rect(200,840,12,12),bounds,dpi) ||
                 EligibleControl(new Rect(200,890,36,36),bounds,dpi) ||
+                EligibleControl(new Rect(301,740,32,32),bounds,dpi) ||
+                EligibleControl(new Rect(480,845,32,32),bounds,dpi) ||
+                EligibleControl(new Rect(340,832,32,32),bounds,dpi) ||
                 EligibleControl(new Rect(720,810,30,30),bounds,dpi))
                 throw new InvalidOperationException("Native control bounds");
             var prefs = Preferences.Decode("{}");
@@ -74,6 +77,7 @@ sealed partial class RingWindow
             CheckPanels();
             CheckRings();
             CheckPositioning();
+            await CheckRingActions();
             Settings();
             CheckSettingsState();
             for (page = 0; page < pages.Length; page++)
@@ -86,7 +90,7 @@ sealed partial class RingWindow
             page = 6;
             showDiagnostics = true;
             ShowDebug();
-            Check(Descendants<Slider>(debugWindow!).Count()==2 && Descendants<CheckBox>(debugWindow!).Count()==4 &&
+            Check(Descendants<Slider>(debugWindow!).Count()==2 && Descendants<CheckBox>(debugWindow!).Count()==5 &&
                 Descendants<TextBox>(debugWindow!).Count()==3,"D03 debug controls");
             Check(debugWindow?.IsVisible == true && !DiagnosticText().Contains("example.com"),"D03 separate diagnostics");
             SavePreview((FrameworkElement)debugWindow!.Content,"debug");
@@ -378,6 +382,16 @@ sealed partial class RingWindow
         p.Hours = true;
         Draw();
         if (weekIcon || hoursIcon) throw new InvalidOperationException("Tray disabled");
+        p.Hours = false;
+        var wasDebug = debug;
+        debug = true;
+        PreviewBoth(true);
+        Check(weekIcon && hoursIcon && Selected.Length==2 && hoursTray.Text.Contains(L("debug.badge")),
+            "U01 dual preview");
+        PreviewBoth(false);
+        Check(!weekIcon && !hoursIcon && Selected.Length==1 && !p.Tray && !p.Hours,"U01 restore preferences");
+        debug = wasDebug;
+        p.Hours = true;
         p.Tray = true;
         p.Used = false;
         Draw();
@@ -394,7 +408,7 @@ sealed partial class RingWindow
         image.CopyPixels(pixels,w*4,0);
         byte Alpha(int x,int y) => pixels[(y*w+x)*4+3];
         Check(Alpha(0,0)==0 && Alpha(w-1,0)==0 && Alpha(0,h-1)==0 && Alpha(w-1,h-1)==0 &&
-            Alpha(w/2,h/2)>0, $"Ring window alpha: corners {Alpha(0,0)}/{Alpha(w-1,0)}/{Alpha(0,h-1)}/{Alpha(w-1,h-1)}, center {Alpha(w/2,h/2)}");
+            Alpha(w/2,h/2)>0, $"Ring {w}x{h} {Visibility} face {face.RenderSize} alpha: corners {Alpha(0,0)}/{Alpha(w-1,0)}/{Alpha(0,h-1)}/{Alpha(w-1,h-1)}, center {Alpha(w/2,h/2)}");
     }
 
     static void SavePreview(FrameworkElement content,string name)

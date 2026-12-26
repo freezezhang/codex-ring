@@ -56,7 +56,7 @@ sealed partial class RingWindow : Window
     }
     Quota[] Slots => QuotaState.Slots(All,HasHours,Invalid,debug ? DateTimeOffset.MinValue : Now);
     Quota[] Live => Slots.Where(q => q.Used != null).ToArray();
-    Quota[] Selected => QuotaState.Visible(Slots,p.Week,p.Hours);
+    Quota[] Selected => QuotaState.Visible(Slots,previewBoth || p.Week,previewBoth || p.Hours);
     Quota? FocusRow => QuotaState.Center(Selected,p.Center,p.Days,Now);
     string State => L(debug ? "status.debug" : network.Offline ? "status.offline" : Stale ? "status.stale" :
         busy ? "common.refreshing" : status != "status.available" ? status : Live.Length != 0 ? status :
@@ -77,6 +77,7 @@ sealed partial class RingWindow : Window
     [STAThread]
     static int Main(string[] args)
     {
+        Forms.Application.SetHighDpiMode(Forms.HighDpiMode.PerMonitorV2);
         if (args is ["--check-package",var expected])
         {
             if (expected != Version) return 2;
@@ -110,6 +111,11 @@ sealed partial class RingWindow : Window
         }
 #endif
         bool test = args.Contains("--smoke");
+        if (test)
+        {
+            AppContext.SetSwitch("Switch.System.Windows.Media.ShouldRenderEvenWhenNoDisplayDevicesAreAvailable",true);
+            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        }
         using var mutex = new Mutex(true, test ? null : @"Local\CodexRing.Windows", out var first);
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, test ? null : @"Local\CodexRing.Open");
         if (!first) { signal.Set(); return 0; }
@@ -166,7 +172,9 @@ sealed partial class RingWindow : Window
             if (overlayActive) InvokeUsage();
             else TogglePanel(this);
         };
-        face.OpenMenu = Menu;
+        face.OpenMenu = () => Menu(true);
+        face.GotKeyboardFocus += (_,_) => ScheduleTuck();
+        face.LostKeyboardFocus += (_,_) => ScheduleTuck();
         face.MenuOpen = () => menuOpen;
         face.CloseMenu = () => { if (activeMenu != null) activeMenu.IsOpen = false; };
         face.ToolTip = hover;
@@ -177,7 +185,7 @@ sealed partial class RingWindow : Window
         face.RenderTransform = slide;
         Content = new Grid { ClipToBounds = true, Children = { face } };
         tuckTimer.Tick += (_, _) => { tuckTimer.Stop(); if (CanTuck) { Slide(true); Position(); } };
-        face.MouseLeave += (_, _) => ScheduleTuck();
+        face.MouseLeave += (_, _) => { hover.IsOpen = false; ScheduleTuck(); };
         ToolTipService.SetInitialShowDelay(face, 350);
         ToolTipService.SetShowDuration(face, 30000);
         foreach (var icon in new[] { tray, hoursTray })
@@ -185,6 +193,7 @@ sealed partial class RingWindow : Window
                 if (e.Button == Forms.MouseButtons.Left) TogglePanel(null);
                 else if (e.Button == Forms.MouseButtons.Right) Menu();
             });
+        iconExpiry.Tick += (_,_) => ReleaseTemporaryIcon();
         tracking.Tick += (_, _) => Position();
         timer.Tick += (_, _) => Tick();
         MouseEnter += (_, _) => { if (p.AutoHide && !p.Follow && !p.Overlay) Position(); };
@@ -235,12 +244,17 @@ sealed partial class RingWindow : Window
         return menu;
     }
 
-    void Menu()
+    void Menu(bool atRing = false)
     {
         if (menuOpen) return;
         hover.IsOpen = false;
         panel?.Close();
         var menu = activeMenu = MakeMenu();
+        if (atRing)
+        {
+            menu.PlacementTarget = face;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        }
         menuOpen = true;
         ScheduleTuck();
         menu.Closed += (_, _) => { activeMenu = null; menuOpen = false; ScheduleTuck(); };
@@ -251,6 +265,7 @@ sealed partial class RingWindow : Window
     {
         timer.Stop();
         tracking.Stop();
+        ReleaseTemporaryIcon();
         tuckTimer.Stop();
         NetworkChange.NetworkAvailabilityChanged -= AvailabilityChanged;
         DismissCelebration();
@@ -305,6 +320,7 @@ sealed partial class RingWindow : Window
         identityRead = null;
         reminders.Reset();
         debug = value;
+        if (!debug) previewBoth = false;
         if (debug) DismissCelebration();
         debugReset = Now.AddHours(1);
         if (!value)

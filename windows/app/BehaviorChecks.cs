@@ -45,7 +45,13 @@ sealed partial class RingWindow
             var other = new WindowInteropHelper(second).Handle;
             discovery=Now.AddHours(1);
             codexIds=[Environment.ProcessId];
+            // Explorer associates new windows with a virtual desktop asynchronously.
             var selected=FindHost();
+            for (int i=0; selected==IntPtr.Zero && i<20; i++)
+            {
+                await Task.Delay(50);
+                selected=FindHost();
+            }
             Check(selected==other || selected==h,"W04 main window");
             second.WindowState=WindowState.Minimized;
             await Task.Delay(150);
@@ -69,6 +75,13 @@ sealed partial class RingWindow
             usageButton.UpdateLayout();
             await Task.Delay(100);
             Check(await Task.Run(()=>Validate(button!,h,b,dpi)!=null),"W08 localized control");
+            usageButton.Visibility=Visibility.Collapsed;
+            first.UpdateLayout();
+            Check(await Task.Run(()=>Validate(button!,h,b,dpi)==null),"W08 collapsed sidebar");
+            usageButton.Visibility=Visibility.Visible;
+            usageButton.Width=44;
+            first.UpdateLayout();
+            Check(await Task.Run(()=>Validate(button!,h,b,dpi)!=null),"W08 restored control");
             usageButton.Content="Usage settings";
             usageButton.IsEnabled=false;
             Check(await Task.Run(()=>Validate(button!,h,b,dpi)==null),"W08 stale control");
@@ -81,6 +94,7 @@ sealed partial class RingWindow
             var restarted=Fixture(540,440);
             try
             {
+                for (int i=0; FindHost()==IntPtr.Zero && i<20; i++) await Task.Delay(50);
                 Check(FindHost()==new WindowInteropHelper(restarted).Handle,"W04 replacement window");
             }
             finally { restarted.Close(); }
@@ -109,6 +123,18 @@ sealed partial class RingWindow
         var display = new System.Drawing.Rectangle(-1920,0,1920,1080);
         var b = new Bounds {Left=-1920,Right=0,Top=0,Bottom=1080};
         Check(CoversScreen(b,display),"W03 fullscreen");
+        var saved = (p.FreeU,p.FreeV,Width);
+        (p.FreeU,p.FreeV,Width) = (.25,.75,64);
+        var left = LogicalArea(display,new DpiScale(1.5,1.5));
+        var primary = LogicalArea(new(0,0,1920,1040),new DpiScale(1,1));
+        Check(FreeAnchor(left,false)==new Point(-992,508),"W03 negative 150%");
+        fullscreenPoint = new(-600,420);
+        Check(FreeAnchor(left,true)==fullscreenPoint && FreeAnchor(primary,false)==new Point(448,748) &&
+            FreeAnchor(left,false)==new Point(-992,508),"W03 fullscreen, unplug and restore 100/150%");
+        fullscreenPoint=null;
+        (p.FreeU,p.FreeV,Width) = saved;
+        Check(Unavailable(false,false) && Unavailable(true,true) && Unavailable(null,true) &&
+            !Unavailable(null,false) && !Unavailable(true,false),"W06 desktop and DWM fallback");
         b.Bottom=1040;
         Check(!CoversScreen(b,display) && IsContent(b,1.5,false,false) && !IsContent(b,1,true,false) &&
             !IsContent(b,1,false,true),"W03/W04 maximized and helper");
@@ -234,6 +260,25 @@ sealed partial class RingWindow
             "U08 button actions");
     }
 
+    async Task CheckRingActions()
+    {
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(face);
+        var actions = (System.Windows.Automation.Provider.IExpandCollapseProvider)peer;
+        dismissed=default;
+        ((System.Windows.Automation.Provider.IInvokeProvider)peer).Invoke();
+        await Dispatcher.InvokeAsync(()=>{}, System.Windows.Threading.DispatcherPriority.Background);
+        Check(panel!=null && compact,"U08 invoke panel");
+        actions.Expand();
+        await Dispatcher.InvokeAsync(()=>{}, System.Windows.Threading.DispatcherPriority.Background);
+        Check(panel==null && activeMenu?.PlacementTarget==face &&
+            actions.ExpandCollapseState==ExpandCollapseState.Expanded,"U08 anchored menu");
+        actions.Collapse();
+        await Dispatcher.InvokeAsync(()=>{}, System.Windows.Threading.DispatcherPriority.Background);
+        for (int i=0; menuOpen && i<20; i++) await Task.Delay(50);
+        Check(!menuOpen && actions.ExpandCollapseState==ExpandCollapseState.Collapsed,"U08 collapse");
+        dismissed=default;
+    }
+
     void CheckPanels()
     {
         string[] Lines() => Descendants<TextBlock>(details!).Select(t=>t.Text).ToArray();
@@ -349,6 +394,20 @@ sealed partial class RingWindow
         Check(Startup(null,exe,null)=="login.disabled" && Startup("\""+exe+"\"",exe,[2])=="loginRegistered" &&
             Startup(exe,exe,[3])=="loginBlocked" && Startup(exe,exe,[99])=="login.unknown" &&
             Startup("missing",exe,null)=="loginMoved","S03 registration");
+        string? entry = null;
+        Check(WriteStartup(true,exe,v=>entry=v,()=>entry) && entry=="\""+exe+"\"" &&
+            Startup(entry,exe+".moved",null)=="loginMoved","S03 quoted path and relocation");
+        Check(!WriteStartup(false,exe,_=>throw new UnauthorizedAccessException(),()=>entry) &&
+            !WriteStartup(false,exe,_=>{},()=>entry) && entry!=null,"S03 denied and ignored unregister");
+        Check(WriteStartup(false,exe,v=>entry=v,()=>entry) && entry==null &&
+            !WriteStartup(true,null,v=>entry=v,()=>entry) &&
+            !WriteStartup(true,exe,_=>throw new UnauthorizedAccessException(),()=>entry),"S03 unregister and denied register");
+        var temporary = NotificationIcon();
+        Draw();
+        Check(temporary!=tray && temporary!=hoursTray && NotificationIcon()==temporary &&
+            iconExpiry.IsEnabled && !tray.Visible && !hoursTray.Visible,"N06 overlapping temporary notifications");
+        ReleaseTemporaryIcon();
+        Check(!iconExpiry.IsEnabled && temporaryIcon==null,"N06 temporary cleanup");
         Check(Notifications(0,5)=="notificationsDisabled" && Notifications(1,5)=="notificationsReady" &&
             Notifications(null,6)=="notificationsQuiet" && Notifications(null,0)=="login.unknown","N06 status");
         page = 2;
