@@ -23,3 +23,9 @@ assets/AppIcon.icns
 
 # Machine-specific acceptance record, kept locally.
 VALIDATION.md
+
+# Windows .NET build outputs
+windows/**/bin/
+windows/**/obj/
+.vs/
+*.user

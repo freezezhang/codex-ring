@@ -11,9 +11,9 @@
 ```sh
 git clone https://github.com/freezezhang/codex-ring.git
 cd codex-ring
-zsh test.sh
+zsh macos/test.sh
 python3 scripts/check-privacy.py
-zsh build.sh
+zsh macos/build.sh
 ```
 
 自动测试使用本地假数据，不需要提交账号、API Key 或登录文件。默认测试会短暂创建并关闭测试自己的设置窗口。真实窗口跟随检查见 [开发说明的测试章节](docs/development.md#测试)。

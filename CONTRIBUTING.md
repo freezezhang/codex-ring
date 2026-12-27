@@ -11,9 +11,9 @@ You need macOS, the Xcode Command Line Tools, and Swift 5.9 or later.
 ```sh
 git clone https://github.com/freezezhang/codex-ring.git
 cd codex-ring
-zsh test.sh
+zsh macos/test.sh
 python3 scripts/check-privacy.py
-zsh build.sh
+zsh macos/build.sh
 ```
 
 The automated tests use synthetic data and briefly open and close their own settings windows. See the [testing guide](docs/development.en.md#testing) to verify native window following and the usage overlay.

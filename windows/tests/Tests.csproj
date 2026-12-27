@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../app/Quota.cs;../app/QuotaState.cs;../app/Billing.cs;../app/Reminders.cs;../app/Connectivity.cs;../app/AppServer.cs;../app/Updates.cs" />
+  </ItemGroup>
+</Project>

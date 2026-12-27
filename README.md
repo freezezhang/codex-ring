@@ -4,6 +4,8 @@
 
 # CodexRing
 
+[Windows x64 preview and build instructions](windows/README.md)
+
 **English** · [简体中文](README.zh-CN.md)
 
 **Keep an eye on your Codex quota on macOS.** Check the floating ring at a glance, or open the quota panel for usage, reset times, and any available reset cards. The menu bar panel can also show OpenAI API costs.
@@ -48,8 +50,8 @@ The screenshots show CodexRing running on macOS with sample account, quota, cost
 - Under **Settings → Ring**, choose the periods you want on the floating ring. With both selected, the outer ring shows the weekly quota and the inner ring shows the 5-hour quota. The 5-hour option requires a quota window from Codex.
 - With two rings, **Center number** can show **Weekly**, **5-hour**, or **Lower**. **Lower** picks an exhausted quota first, then the one forecast to run out sooner. When there is no usable forecast, it picks the lower remaining percentage.
 - Under **Display → Show**, choose remaining or used. Remaining fills counterclockwise from the top and used fills clockwise. Colors always follow the share actually used. Blue indicates less than 70% used, followed by yellow at 70%, orange at 80%, and red at 90%.
-- Click the regular ring to open a compact subscription card. Each row shows the period on the left, its percentage on the right, and the reset time on a separate line below. Available reset cards appear underneath. Click the ring again to close it. For account details or API spending, click the menu bar icon.
-- Hover for about 0.35 seconds to see the periods at a glance. Drag to move the ring. Right-click or Control-click for **Refresh Now**, **Pin Position**, **Hide Ring**, Settings, or Quit. With free movement, the ring can tuck away at a screen edge and reappear when you point at that edge.
+- Click the regular ring to open a compact subscription card. Each row shows the period on the left, its percentage on the right, and a reset countdown on a separate line below. Available reset cards appear underneath. Click the ring again to close it. For account details or API spending, click the menu bar icon.
+- Drag to move the ring. Right-click or Control-click for **Refresh Now**, **Pin Position**, **Hide Ring**, Settings, or Quit. With free movement, the ring can tuck away at a screen edge and reappear when you point at that edge.
 - Choose a 26, 32, 56, 64, or 76 pt ring. The two smallest sizes show the ring and percentage. Larger sizes also show a short caption.
 
 **Pin Position** locks mouse dragging. A pinned ring can still follow the Codex window, and overlay mode automatically locks the ring to the native control. Hiding the floating ring leaves the menu bar and refreshes available.
@@ -64,8 +66,8 @@ Click the menu bar icon to expand the panel. The percentages next to the icon fo
 
 | Section | What it shows |
 | --- | --- |
-| Account | The Codex sign-in email, subscription plan, and time of the last successful refresh. Hover over a truncated email to see the full address. |
-| ChatGPT Subscription | Weekly and, when available, 5-hour quotas. Each row shows a percentage, a progress bar, and a reset time. The percentage follows the remaining or used setting. |
+| Account | The Codex sign-in email, subscription plan, and time of the last successful refresh. Long addresses are shortened to fit. |
+| ChatGPT Subscription | Weekly and, when available, 5-hour quotas. Each row shows a percentage, a progress bar, and a reset time. The menu bar panel shows the date and time until less than 24 hours remain, then switches to a countdown in the same text color. The percentage follows the remaining or used setting. |
 | Reset Cards | The number of available cards and any expiry times Codex returned. Cards turn yellow, orange, and red at 7 days, 3 days, and 1 day remaining. Red items show a countdown in hours, minutes, and seconds. |
 | OpenAI API | Current cycle costs, allowance, and percentage when API tracking is enabled and a key is configured. |
 | Footer buttons | Refresh, Settings, and Quit, from left to right. Click outside the panel or press Escape to close it. |
@@ -88,7 +90,7 @@ Click the menu bar icon to expand the panel. The percentages next to the icon fo
 | General | Launch at login, interface language, and a refresh interval of 1, 2, or 5 minutes. |
 | Display | Floating ring visibility, menu bar visibility, percentages, remaining or used, and system, light, or dark appearance. |
 | Ring | Quota periods, center number, size, edge hiding, animation, window following, and overlay. |
-| Subscription | Usage pace, workdays per week, tick style, and countdown or date and time. |
+| Subscription | Usage pace, workdays per week, and tick style. |
 | API | Admin API key, optional project ID, monthly cycle start, and allowance. |
 | Alerts | Quota and reset card notifications, plus the quota recovery confetti option and preview. |
 | About | Installed version, Project Homepage on GitHub, and software updates. Click the app icon five times to open the debug window. |
@@ -135,7 +137,7 @@ Both automatic options start off on a fresh install. Software updates have their
 3. Return to CodexRing, confirm the permission is **Granted**, then turn on **Overlay Codex quota control**. You need to enable the switch again after granting access. Overlay mode handles window following automatically and disables the separate following switch while active.
 4. Once aligned, the small CodexRing ring covers the native one and stays locked in place. Click it to open the Codex usage menu. To reach CodexRing Settings, right-click the ring or use the gear in the menu bar panel.
 
-The overlay sits over the existing control and leaves the Codex app files and control intact. With no available Codex window the overlay hides. If the window is visible but CodexRing cannot locate the control yet, it shows a regular ring in the window and resumes the overlay when the control becomes available. Check that the sidebar control is visible and hover over **Overlay status** for details. Turning off the overlay restores your previous ring size, position, and following preference.
+The overlay sits over the existing control and leaves the Codex app files and control intact. With no available Codex window the overlay hides. If the window is visible but CodexRing cannot locate the control yet, it shows a regular ring in the window and resumes the overlay when the control becomes available. Check that the sidebar control is visible. Turning off the overlay restores your previous ring size, position, and following preference.
 
 ### OpenAI API costs
 
@@ -194,6 +196,6 @@ CodexRing reads quota and display information from the official Codex App Server
 
 ## Building and contributing
 
-On macOS with a Swift toolchain, run `zsh build.sh` to create `build/CodexRing.app` and `zsh test.sh` to run the test suite. Use Xcode 26 or later to compile the native macOS 26 icon resources. The developer guide covers build options, localization, tests, and the release workflow. [Developer guide](docs/development.en.md)
+On macOS with a Swift toolchain, run `zsh macos/build.sh` to create `macos/build/CodexRing.app` and `zsh macos/test.sh` to run the test suite. Use Xcode 26 or later to compile the native macOS 26 icon resources. The developer guide covers build options, localization, tests, and the release workflow. [Developer guide](docs/development.en.md)
 
 CodexRing is available under the [MIT License](LICENSE). See the [contribution guide](CONTRIBUTING.md) before submitting changes. Usage pacing and related features draw on CodexBar. [Third-party notices](THIRD_PARTY_NOTICES.md) · [Changelog](CHANGELOG.md)
