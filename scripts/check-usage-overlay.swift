@@ -9,21 +9,23 @@ final class OverlayCheck:NSObject,NSApplicationDelegate {
     var fixture:NSWindow!
     var button:NSButton!
     var preferences=RingPreferences()
-    var noticeCount=0
+    var settingsOpened:Bool { NSApp.windows.contains { $0.title == L10n.string("settings.windowTitle") } }
     var pressCount=0
     var trusted=true
     var finished=false
     func applicationDidFinishLaunching(_ notification:Notification) {
         guard AXIsProcessTrusted(),let screen=NSScreen.screens.first else { finish("runner requires existing AX trust",false);return }
         preferences.overlayCodexUsage=true;preferences.size = .large;preferences.autoHide=false
+        // The saved follow position would overlap the replacement button.
+        preferences.codexAnchor=PanelPosition(x:0.55,y:0)
         preferences.position=PanelPosition(x:screen.visibleFrame.minX+30,y:screen.visibleFrame.minY+40)
         let store=PreferencesStore(defaults:UserDefaults(suiteName:suite)!);store.save(preferences)
         fixture=NSWindow(contentRect:NSRect(x:screen.visibleFrame.minX+200,y:screen.visibleFrame.minY+180,width:800,height:500),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
         fixture.title="CodexRing 覆盖验证（自动关闭）";fixture.isReleasedWhenClosed=false
-        button=NSButton(frame:NSRect(x:8,y:52,width:36,height:36));button.title="用量";button.toolTip="原生用量提示";button.target=self;button.action=#selector(usagePressed)
+        button=usageButton(frame:NSRect(x:8,y:52,width:36,height:36))
         fixture.contentView?.addSubview(button)
         fixture.makeKeyAndOrderFront(nil);NSApp.activate(ignoringOtherApps:true)
-        ring=RingApplication(store:store,codexMonitor:CodexWindowMonitor(bundleIdentifier:"local.freeze.codex-ring.overlay-check",accessibilityTrusted:{ [self] in trusted }),automaticRefresh:false,onOverlayUnavailable:{ [weak self] in self?.noticeCount += 1 })
+        ring=RingApplication(store:store,codexMonitor:CodexWindowMonitor(bundleIdentifier:"local.freeze.codex-ring.overlay-check",accessibilityTrusted:{ [self] in trusted }),automaticRefresh:false)
         ring.applicationDidFinishLaunching(notification)
         after(2) { [self] in
             guard attached("initial overlay") else { return }
@@ -34,9 +36,9 @@ final class OverlayCheck:NSObject,NSApplicationDelegate {
                 button.setFrameOrigin(NSPoint(x:318,y:5))
                 after(1) { [self] in
                     guard attached("control moved to sidebar footer") else { return }
-                    testMissingControl { [self] in
+                    testRebuiltSidebar { [self] in
                         after(1) { [self] in
-                            guard attached("control reappeared") else { return }
+                            guard attached("control reappeared"),!settingsOpened else { finish("unexpected settings on recovery",false);return }
                             trusted=false
                             after(1) { [self] in
                                 guard normal("permission revoked") else { return }
@@ -50,7 +52,7 @@ final class OverlayCheck:NSObject,NSApplicationDelegate {
                                         preferences.overlayCodexUsage=false;ring.applyPreferences(preferences)
                                         after(1) { [self] in
                                             guard normal("overlay disabled") else { return }
-                                            finish("overlay geometry, hover interception, forwarded click, visible fallback and notice, permission loss and size/position restoration",true)
+                                            finish("overlay geometry, hover interception, forwarded click, silent fallback and recovery, permission loss and size/position restoration",true)
                                         }
                                     }
                                 }
@@ -63,6 +65,31 @@ final class OverlayCheck:NSObject,NSApplicationDelegate {
         }
         after(45) { [self] in finish("timeout",false) }
     }
+    func usageButton(frame:NSRect)->NSButton {
+        let control=NSButton(frame:frame)
+        control.title="用量";control.toolTip="原生用量提示"
+        control.target=self;control.action=#selector(usagePressed)
+        return control
+    }
+    func testRebuiltSidebar(_ completion:@escaping ()->Void) {
+        button.removeFromSuperview()
+        // Reopen the sidebar during cooldown with a different footer width.
+        // Neither the window frame nor the old button location gives it away.
+        after(1.7) { [self] in
+            guard circle()?.frame.width == 76 else { finish("missing sidebar did not fall back",false);return }
+            let profile=NSTextField(labelWithString:"Profile")
+            profile.frame=NSRect(x:8,y:5,width:100,height:36)
+            fixture.contentView?.addSubview(profile)
+            button=usageButton(frame:NSRect(x:410,y:5,width:36,height:36))
+            fixture.contentView?.addSubview(button)
+            after(1) { [self] in
+                guard attached("rebuilt sidebar with relocated control"),!settingsOpened else {
+                    finish("unexpected warning on sidebar recovery",false);return
+                }
+                testMissingControl(completion)
+            }
+        }
+    }
     func testMissingControl(_ completion:@escaping ()->Void) {
         func fallback()->Bool {
             guard let window=circle(),window.frame.width == 76,
@@ -71,25 +98,45 @@ final class OverlayCheck:NSObject,NSApplicationDelegate {
             }
             guard let view=window.contentView?.subviews.first?.subviews.first as? RingView,
                   !view.coversNativeUsage,
-                  view.hoverDetails.contains(L10n.string("overlay.controlMissing")) else {
-                finish("fallback still forwards clicks or lacks explanation",false);return false
+                  !view.hoverDetails.contains(L10n.string("overlay.controlMissing")) else {
+                finish("fallback still forwards clicks or changes normal hover",false);return false
             }
             return true
         }
         button.removeFromSuperview()
         after(1) { [self] in
-            guard fallback(),noticeCount == 0 else { return }
+            guard fallback(),!settingsOpened else { finish("brief disappearance raised a warning",false);return }
             fixture.contentView?.addSubview(button)
             after(3.5) { [self] in
-                guard attached("brief disappearance recovered"),noticeCount == 0 else {
+                guard attached("brief disappearance recovered"),!settingsOpened else {
                     finish("brief disappearance raised a delayed warning",false);return
                 }
                 button.removeFromSuperview()
+                let update=NSButton(frame:button.frame)
+                update.title="可更新";update.target=self;update.action=#selector(usagePressed)
+                fixture.contentView?.addSubview(update)
+                after(1) { [self] in
+                    let rect=fixture.convertToScreen(update.convert(update.bounds,to:nil))
+                    let normal=CodexFollow.frame(in:fixture.frame,size:76,anchor:preferences.codexAnchor)
+                    guard normal.intersects(rect),fallback(),let window=circle(),!window.frame.intersects(rect),
+                          let view=window.contentView?.subviews.first?.subviews.first as? RingView else {
+                        finish("update button was covered",false);return
+                    }
+                    _=view.accessibilityPerformPress()
+                    guard NSApp.windows.contains(where:{$0.title == L10n.string("panel.windowTitle") && $0.isVisible}) else {
+                        finish("fallback click did not open the normal quota panel",false);return
+                    }
+                    _=view.accessibilityPerformPress()
+                    NSWorkspace.shared.notificationCenter.post(name:NSWorkspace.didActivateApplicationNotification,object:nil)
+                }
+                // Wait past the former three-second settings prompt and through search backoff.
                 after(4) { [self] in
-                    guard fallback(),noticeCount == 1 else { finish("persistent disappearance did not notify once",false);return }
+                    guard fallback(),!settingsOpened,pressCount == 1 else { finish("fallback opened settings or pressed update",false);return }
                     after(3.5) { [self] in
-                        guard fallback(),noticeCount == 1 else { finish("repeated missing-control warning",false);return }
-                        print("PASS visible fallback, warning debounce, single notice, normal hover and no click forwarding")
+                        guard fallback(),!settingsOpened,pressCount == 1 else { finish("fallback did not stay silent",false);return }
+                        print("PASS normal ring and quota panel, update button unobstructed, no forwarded click or settings")
+                        update.removeFromSuperview()
+                        button=usageButton(frame:update.frame)
                         fixture.contentView?.addSubview(button)
                         completion()
                     }

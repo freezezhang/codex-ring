@@ -20,7 +20,12 @@ final class CodexUsageLocator {
         if let result { diagnostic("renderer state: \(result)") }
     }
     private struct Cached {
-        let element:AXUIElement
+        var element:AXUIElement?
+        let center:CGPoint
+        init(_ element:AXUIElement,frame:CGRect) {
+            self.element=element
+            center=CGPoint(x:frame.midX,y:frame.midY)
+        }
     }
     private var cache:[UInt32:Cached]=[:]
     private struct SearchPass {
@@ -38,6 +43,7 @@ final class CodexUsageLocator {
     private struct FailedSearch {
         let window:AXUIElement
         let bounds:CGRect
+        var footer:AXUIElement?
         var backoff=UsageSearchBackoff()
     }
     private var failures:[UInt32:FailedSearch]=[:]
@@ -48,8 +54,9 @@ final class CodexUsageLocator {
         searches=searches.filter { windowIDs.contains($0.key) }
         failures=failures.filter { windowIDs.contains($0.key) }
     }
-    private func failed(id:UInt32,window:AXUIElement,bounds:CGRect,at now:TimeInterval) {
+    private func failed(id:UInt32,window:AXUIElement,bounds:CGRect,footer:AXUIElement?,at now:TimeInterval) {
         var failure=failures[id] ?? FailedSearch(window:window,bounds:bounds)
+        failure.footer=footer
         failure.backoff.failed(at:now)
         if failures.count>=32 { failures.removeAll() }
         failures[id]=failure;searches[id]=nil
@@ -61,16 +68,16 @@ final class CodexUsageLocator {
         FileHandle.standardError.write(Data(("[usage-locator] "+value+"\n").utf8))
     }
     func press(id:UInt32,expectedFrame:CGRect)->Bool {
-        guard let cached=cache[id],isUsage(cached.element),let rect=frame(cached.element),
+        guard let element=cache[id]?.element,isUsage(element),let rect=frame(element),
               abs(rect.minX-expectedFrame.minX)<2,abs(rect.minY-expectedFrame.minY)<2,
               abs(rect.width-expectedFrame.width)<2,abs(rect.height-expectedFrame.height)<2 else { return false }
         var names:CFArray?
-        guard AXUIElementCopyActionNames(cached.element,&names) == .success,
+        guard AXUIElementCopyActionNames(element,&names) == .success,
               let actions=names as? [String] else { return false }
         let action=actions.contains(kAXPressAction) ? kAXPressAction:(actions.contains(kAXShowMenuAction) ? kAXShowMenuAction:nil)
         guard let action else { return false }
-        AXUIElementSetMessagingTimeout(cached.element,0.3)
-        let result=AXUIElementPerformAction(cached.element,action as CFString)
+        AXUIElementSetMessagingTimeout(element,0.3)
+        let result=AXUIElementPerformAction(element,action as CFString)
         // Native popup actions can time out while their menu is already open.
         // Never retry a click: a second press could close it again.
         return result == .success || result == .cannotComplete
@@ -118,21 +125,64 @@ final class CodexUsageLocator {
         }
         // Revalidate the actual control, rather than expiring a working match
         // every second and forcing a fresh walk through a large Electron tree.
-        if let cached=cache[id],isUsage(cached.element),let rect=frame(cached.element),
-           valid(rect),belongs(cached.element,to:window) {
+        if let element=cache[id]?.element,isUsage(element),let rect=frame(element),
+           valid(rect),belongs(element,to:window) {
+            cache[id]=Cached(element,frame:rect)
             diagnostic("matched cached control")
             return rect
         }
-        cache[id]=nil
+        // Drop the press target immediately. A previous center is only a hint
+        // for a new AX hit-test, never a frame to display or click.
+        cache[id]?.element=nil
         let now=ProcessInfo.processInfo.systemUptime
+        AXUIElementSetMessagingTimeout(application,0.05)
+        AXUIElementSetMessagingTimeout(window,0.05)
+        func hit(at point:CGPoint)->AXUIElement? {
+            var element:AXUIElement?
+            guard AXUIElementCopyElementAtPosition(application,Float(point.x),Float(point.y),&element) == .success else { return nil }
+            return element
+        }
+        func footerHit()->AXUIElement? {
+            hit(at:CGPoint(x:bounds.minX+28,y:bounds.maxY-28))
+        }
+        func remember(_ element:AXUIElement,_ rect:CGRect,_ method:String)->CGRect {
+            if cache.count>=32 { cache.removeAll() }
+            cache[id]=Cached(element,frame:rect);searches[id]=nil;failures[id]=nil
+            diagnostic("matched control via "+method)
+            return rect
+        }
+        var candidates=0
+        func match(_ hit:AXUIElement,until deadline:TimeInterval)->(AXUIElement,CGRect)? {
+            var current:AXUIElement?=hit
+            for _ in 0..<12 {
+                guard let node=current,ProcessInfo.processInfo.systemUptime<deadline,!CFEqual(node,window) else { break }
+                if let rect=frame(node),valid(rect) {
+                    candidates += 1
+                    if isUsage(node),belongs(node,to:window) { return (node,rect) }
+                }
+                current=parent(of:node)
+            }
+            return nil
+        }
+        // Keep the cheap probe live even during a long traversal or cooldown.
+        if let point=cache[id]?.center,regions.contains(where:{ $0.contains(point) }),
+           let leaf=hit(at:point),let (element,rect)=match(leaf,until:now+0.05) {
+            return remember(element,rect,"previous location")
+        }
         if let failure=failures[id] {
             if failure.bounds != bounds || !CFEqual(failure.window,window) {
                 failures[id]=nil;searches[id]=nil
-            } else if !failure.backoff.allowsSearch(at:now) { return nil }
+            } else if !failure.backoff.allowsSearch(at:now) {
+                // Opening a collapsed sidebar can replace the footer without
+                // resizing the window, including when no button was seen yet.
+                guard let footer=footerHit() else { return nil }
+                if let old=failure.footer,CFEqual(footer,old) { return nil }
+                failures[id]=nil
+            }
         }
         var search=searches[id]
         if let pass=search,pass.bounds == bounds,CFEqual(pass.window,window),now-pass.startedAt>10 {
-            failed(id:id,window:window,bounds:bounds,at:now)
+            failed(id:id,window:window,bounds:bounds,footer:footerHit(),at:now)
             return nil
         }
         if search == nil || search!.bounds != bounds || !CFEqual(search!.window,window) {
@@ -140,33 +190,19 @@ final class CodexUsageLocator {
                               points:CodexFollow.usageProbePoints(window:bounds),nodes:[window])
         }
         var pass=search!
-        AXUIElementSetMessagingTimeout(application,0.05)
-        AXUIElementSetMessagingTimeout(window,0.05)
         let deadline=now+0.4,probeDeadline=now+0.15
-        func remember(_ element:AXUIElement,_ rect:CGRect,_ method:String)->CGRect {
-            if cache.count>=32 { cache.removeAll() }
-            cache[id]=Cached(element:element);searches[id]=nil;failures[id]=nil
-            diagnostic("matched control via "+method)
-            return rect
-        }
         // Application-scoped AX hit-testing reads controls without moving the
         // pointer or clicking. Walk from an icon leaf to its actual button,
         // accepting only a named usage control owned by the target window.
         while pass.pointIndex<pass.points.count,ProcessInfo.processInfo.systemUptime<probeDeadline {
             let point=pass.points[pass.pointIndex];pass.pointIndex += 1
-            var hit:AXUIElement?
-            guard AXUIElementCopyElementAtPosition(application,Float(point.x),Float(point.y),&hit) == .success else { continue }
+            guard let leaf=hit(at:point) else { continue }
             pass.hitCount += 1
-            for _ in 0..<12 {
-                guard let node=hit,ProcessInfo.processInfo.systemUptime<probeDeadline else { break }
-                if CFEqual(node,window) { break }
-                if let rect=frame(node),valid(rect) {
-                    pass.candidateCount += 1
-                    if isUsage(node),belongs(node,to:window) { return remember(node,rect,"sidebar hit-test") }
-                }
-                hit=parent(of:node)
+            if let (element,rect)=match(leaf,until:probeDeadline) {
+                return remember(element,rect,"sidebar hit-test")
             }
         }
+        pass.candidateCount += candidates
         // Keep progress between monitor ticks: a timeout must not permanently
         // starve a deeper control by restarting at the window root each time.
         while pass.nodeIndex<pass.nodes.count,pass.nodeIndex<1600,ProcessInfo.processInfo.systemUptime<deadline {
@@ -182,7 +218,7 @@ final class CodexUsageLocator {
         }
         let finished=pass.pointIndex>=pass.points.count && (pass.nodeIndex>=pass.nodes.count || pass.nodeIndex>=1600)
         if searches.count>=32 { searches.removeAll() }
-        if finished { failed(id:id,window:window,bounds:bounds,at:ProcessInfo.processInfo.systemUptime) }
+        if finished { failed(id:id,window:window,bounds:bounds,footer:footerHit(),at:ProcessInfo.processInfo.systemUptime) }
         else { searches[id]=pass }
         diagnostic("control not found; probes=\(pass.pointIndex)/\(pass.points.count), hits=\(pass.hitCount), candidates=\(pass.candidateCount), nodes=\(pass.nodeIndex), search=\(finished ? "complete":"continuing")")
         return nil

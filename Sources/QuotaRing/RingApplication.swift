@@ -20,11 +20,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
     private var codexTarget:CodexFollowWindow?
     private var overlayAccessibilityGranted=false
     private var overlayControlMissing=false
-    private var overlayNoticeWork:DispatchWorkItem?
-    private var overlayNoticeWindow:UInt32?
-    private var overlayNoticeShown=false
-    private var overlayNoticeGeneration=0
-    private let onOverlayUnavailable:(()->Void)?
     private var overlayMissingMessage:String { L10n.string("overlay.controlMissing") }
     private let signingFingerprint=SigningFingerprint.current()
     private var quotaMenuBar:QuotaMenuBar?
@@ -101,9 +96,9 @@ final class RingApplication: NSObject, NSApplicationDelegate {
     private var coveringUsage:Bool { overlayActive && !overlayControlMissing }
     private var circleSize: CGFloat { coveringUsage ? 26:CGFloat(preferences.size.rawValue) }
 
-    init(store:PreferencesStore = PreferencesStore(),codexMonitor:CodexWindowMonitor = CodexWindowMonitor(),automaticRefresh:Bool = true,onOverlayUnavailable:(()->Void)? = nil) {
+    init(store:PreferencesStore = PreferencesStore(),codexMonitor:CodexWindowMonitor = CodexWindowMonitor(),automaticRefresh:Bool = true) {
         self.store=store;self.codexMonitor=codexMonitor;self.automaticRefresh=automaticRefresh
-        self.onOverlayUnavailable=onOverlayUnavailable;super.init()
+        super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -234,7 +229,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         quotaMenuBar?.close()
         confetti.dismiss()
-        cancelOverlayNotice()
         spaceRevision += 1;presentationObservation=nil
         codexMonitor.stop()
         networkMonitor.cancel()
@@ -273,22 +267,21 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         quotaMenuBar?.close()
         activeContextMenu?.cancelTracking()
         activeContextMenu=nil
-        spaceChanged()
-    }
-    @objc private func spaceChanged() {
-        cancelOverlayNotice()
-        // A context menu can change app activation. Keep its source panel in
-        // place throughout tracking; an actual Space change still dismisses it.
-        guard activeContextMenu == nil else { return }
-        ring?.dismissHover()
-        hideWork?.cancel()
-        guard panel != nil else { return }
         if trackingCodex {
             // Never let the all-Spaces overlay flash over an unrelated desktop
             // while the next read-only window sample is still in flight.
             if followingCodex { isDragging=false;codexPanel?.orderOut(nil);codexAction = .hidden }
             codexMonitor.invalidate()
         }
+        spaceChanged()
+    }
+    @objc private func spaceChanged() {
+        // Activation alone doesn't change Spaces. Keep the monitor's live
+        // target and search progress across it.
+        guard activeContextMenu == nil else { return }
+        ring?.dismissHover()
+        hideWork?.cancel()
+        guard panel != nil else { return }
         spaceRevision += 1;let revision=spaceRevision
         spaceChangedAt=Date()
         // The active app's presentation options may settle after the Space
@@ -307,11 +300,9 @@ final class RingApplication: NSObject, NSApplicationDelegate {
             switch codexAction {
             case .attach(let target):showCodex(target);redraw();return
             case .hidden:
-                cancelOverlayNotice()
                 beginCodexFollow(frame:expandedFrame ?? panel.frame)
                 codexPanel?.orderOut(nil);redraw();return
             case .free:
-                cancelOverlayNotice()
                 if overlayActive || hidesWithoutCodexWindow {
                     beginCodexFollow(frame:expandedFrame ?? panel.frame)
                     codexPanel?.orderOut(nil);redraw();return
@@ -385,12 +376,13 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         let frame:NSRect
         if overlayActive,let control=target.usageFrame,
            let overlay=CodexFollow.usageOverlayFrame(control:control,window:target.frame) {
-            overlayControlMissing=false;cancelOverlayNotice()
+            overlayControlMissing=false
             frame=overlay
         } else {
             overlayControlMissing=overlayActive
-            if overlayControlMissing { scheduleOverlayNotice(windowID:target.id) }
-            frame=CodexFollow.frame(in:area,size:circleSize,anchor:preferences.codexAnchor)
+            frame=overlayControlMissing
+                ? CodexFollow.usageFallbackFrame(in:area,window:target.frame,size:circleSize,anchor:preferences.codexAnchor)
+                : CodexFollow.frame(in:area,size:circleSize,anchor:preferences.codexAnchor)
         }
         beginCodexFollow(frame:frame)
         hideWork?.cancel();dockEdge=nil;dockScreen=nil;isTucked=false
@@ -408,29 +400,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         // Same normal level + relative ordering keeps the ring above Codex but
         // below apps covering Codex. Fullscreen uses the eligible floating level.
         panel.order(.above,relativeTo:Int(target.id))
-    }
-    private func cancelOverlayNotice() {
-        overlayNoticeGeneration += 1
-        overlayNoticeWork?.cancel();overlayNoticeWork=nil;overlayNoticeWindow=nil
-    }
-    private func scheduleOverlayNotice(windowID:UInt32) {
-        guard !ringIsHidden,!overlayNoticeShown,overlayNoticeWindow != windowID else { return }
-        cancelOverlayNotice();overlayNoticeWindow=windowID
-        let generation=overlayNoticeGeneration
-        let work=DispatchWorkItem { [weak self] in
-            guard let self,self.overlayNoticeGeneration == generation else { return }
-            self.cancelOverlayNotice()
-            guard self.overlayActive,self.overlayControlMissing,self.activeContextMenu == nil,
-                  case .attach(let target)=self.codexAction,target.id == windowID,
-                  self.panel.isVisible,self.panel.isOnActiveSpace else { return }
-            self.overlayNoticeShown=true
-            self.redraw()
-            // Explain once per enabling session while continuing to locate.
-            if let notify=self.onOverlayUnavailable { notify() }
-            else { self.openSettings() }
-        }
-        overlayNoticeWork=work
-        DispatchQueue.main.asyncAfter(deadline:.now()+3,execute:work)
     }
     private func endCodexFollow() {
         codexPanel?.orderOut(nil);codexTarget=nil
@@ -551,7 +520,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         if content.isHidden != hidden {
             if hidden {
                 hideWork?.cancel()
-                cancelOverlayNotice()
                 ring.dismissHover()
                 isDragging=false
             }
@@ -585,7 +553,7 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         }
         if model.diagnostics { accessibilityHelp += "\n" + diagnostics }
         if overlayActive && overlayControlMissing { accessibilityHelp += "\n"+overlayMissingMessage }
-        ring.hoverDetails=information.hoverCardText + (preferences.automaticCenter && composition.inner != nil ? "\n"+L10n.format("ring.hover.center",composition.centerPeriod.shortName):"") + (overlayActive && overlayControlMissing ? "\n"+overlayMissingMessage:"")
+        ring.hoverDetails=information.hoverCardText + (preferences.automaticCenter && composition.inner != nil ? "\n"+L10n.format("ring.hover.center",composition.centerPeriod.shortName):"")
         ring.setAccessibilityHelp(accessibilityHelp)
         panel.title = "CodexRing"
         model.update(\.snapshot,visible);model.update(\.source,visible.source);model.update(\.isRefreshing,fetching)
@@ -623,7 +591,7 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         if old.resetConfetti && !value.resetConfetti { confetti.dismiss() }
         if model.preferences != value { model.preferences=value }
         if old.overlayCodexUsage != value.overlayCodexUsage {
-            ring.dismissHover();cancelOverlayNotice();overlayControlMissing=false;overlayNoticeShown=false
+            ring.dismissHover();overlayControlMissing=false
         }
         if old.size != value.size || old.overlayCodexUsage != value.overlayCodexUsage { resizeCircle() }
         if !value.autoHide { reveal(animated: false) }

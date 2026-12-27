@@ -21,6 +21,7 @@ public enum CodexFollow {
         [frame.minX,frame.minY,frame.width,frame.height].allSatisfy(\.isFinite)
             && frame.width>=320 && frame.height>=300
     }
+    private static let usageFooterSize=CGSize(width:500,height:64)
     /// Older layouts place the control above the profile row. Newer layouts
     /// put it at the row's trailing edge, which moves with the sidebar width.
     public static func usageSearchRegions(window:CGRect)->[CGRect] {
@@ -28,8 +29,8 @@ public enum CodexFollow {
         let lowerSidebar=CGRect(x:window.minX,y:max(window.minY,window.maxY-300),
                                 width:min(320,window.width),height:min(300,window.height))
         guard window.width>lowerSidebar.width else { return [lowerSidebar] }
-        let footer=CGRect(x:window.minX,y:max(window.minY,window.maxY-64),
-                          width:min(500,window.width),height:min(64,window.height))
+        let footer=CGRect(x:window.minX,y:max(window.minY,window.maxY-usageFooterSize.height),
+                          width:min(usageFooterSize.width,window.width),height:min(usageFooterSize.height,window.height))
         return [lowerSidebar,footer]
     }
     /// A 20-point grid reaches eligible controls at least 26 points wide/high.
@@ -101,6 +102,13 @@ public enum CodexFollow {
         let range=travel(in:area,size:size)
         func unit(_ value:Double?)->CGFloat { guard let value,value.isFinite else { return 1 };return CGFloat(min(1,max(0,value))) }
         return CGRect(x:range.minX+range.width*unit(anchor?.x),y:range.minY+range.height*unit(anchor?.y),width:size,height:size)
+    }
+    /// AppKit coordinates start at the bottom. Leave the account row clickable
+    /// even if the saved follow position sits over the replacement button.
+    public static func usageFallbackFrame(in area:CGRect,window:CGRect,size:CGFloat,anchor:PanelPosition?)->CGRect {
+        let normal=frame(in:area,size:size,anchor:anchor)
+        let footer=CGRect(origin:window.origin,size:usageFooterSize)
+        return normal.intersects(footer) ? frame(in:area,size:size,anchor:nil):normal
     }
     public static func anchor(for frame:CGRect,in area:CGRect)->PanelPosition {
         let range=travel(in:area,size:frame.width)

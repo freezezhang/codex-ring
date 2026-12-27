@@ -77,6 +77,19 @@ final class CodexFollowTests:XCTestCase {
             XCTAssertEqual(restored.x,anchor.x,accuracy:0.00001);XCTAssertEqual(restored.y,anchor.y,accuracy:0.00001)
         }
     }
+    func testUsageFallbackAvoidsFooterOnlyWhenNecessary() {
+        let window=CGRect(x:-1300,y:240,width:800,height:532)
+        let button=CGRect(x:window.minX+410,y:window.minY+5,width:36,height:36)
+        let overlapping=PanelPosition(x:0.55,y:0)
+        XCTAssertTrue(CodexFollow.frame(in:window,size:76,anchor:overlapping).intersects(button))
+        let fallback=CodexFollow.usageFallbackFrame(in:window,window:window,size:76,anchor:overlapping)
+        XCTAssertFalse(fallback.intersects(button))
+        XCTAssertEqual(fallback,CodexFollow.frame(in:window,size:76,anchor:nil))
+        for safe in [PanelPosition(x:0.9,y:0),PanelPosition(x:0.55,y:0.5)] {
+            XCTAssertEqual(CodexFollow.usageFallbackFrame(in:window,window:window,size:76,anchor:safe),
+                           CodexFollow.frame(in:window,size:76,anchor:safe))
+        }
+    }
     func testDefaultPositionAvoidsWindowTitleBar() {
         let area=CGRect(x:0,y:0,width:900,height:700)
         let frame=CodexFollow.frame(in:area,size:64,anchor:nil)
