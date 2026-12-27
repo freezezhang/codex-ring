@@ -64,7 +64,7 @@ sealed partial class RingWindow
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int length);
     delegate bool Visit(IntPtr hwnd, IntPtr state);
 
-    bool overlayActive, searching, wasOverlay;
+    bool overlayActive, searching, scanning, wasOverlay;
     Rect? host;
     IntPtr currentHost;
     AutomationElement? usage;
@@ -76,12 +76,7 @@ sealed partial class RingWindow
 
     void RetryOverlay()
     {
-        hostGeneration++;
-        usage = null;
-        usageOffset = null;
-        overlayError = probeDenied = false;
-        backoff = 1;
-        probe = 0;
+        ResetUsage();
         Position();
         UpdateStatus();
     }
@@ -94,7 +89,23 @@ sealed partial class RingWindow
     Point frameOrigin;
     Size hostSize;
     double hostDpi;
-    long probe;
+    long probe, nextScan, lastScan;
+    Point? lastCenter;
+    AutomationElement? lastParent;
+    int[]? footerId;
+    long quickProbes;
+
+    void ResetUsage()
+    {
+        hostGeneration++;
+        usage=null;
+        usageOffset=lastCenter=null;
+        lastParent=null;
+        footerId=null;
+        probe=nextScan=lastScan=0;
+        backoff=1;
+        overlayError=probeDenied=false;
+    }
     int backoff = 1;
     volatile int hostGeneration;
     DateTimeOffset discovery;
@@ -147,6 +158,17 @@ sealed partial class RingWindow
         return new Rect(area.Left+margin,area.Top+top,Math.Max(0,area.Width-size-2*margin),
             Math.Max(0,area.Height-size-top-margin));
     }
+    // Input is in WPF logical units. The protected footer belongs to the full
+    // Codex window, even when the visible area is clipped by a screen edge.
+    static Point FollowOrigin(Rect area,Rect window,double size,double x,double y,bool fallback)
+    {
+        var travel=Travel(area,size);
+        var saved=new Point(travel.Left+travel.Width*x,travel.Top+travel.Height*y);
+        var footer=new Rect(window.Left,window.Bottom-64,500,64);
+        return fallback && footer.IntersectsWith(new Rect(saved,new Size(size,size))) ?
+            travel.TopRight : saved;
+    }
+
     int[] codexIds = [];
     static Rect WorkArea(Window w, bool cursor = false)
     {
@@ -279,6 +301,7 @@ sealed partial class RingWindow
             discovery = Now.AddSeconds(2);
         }
         IntPtr found = IntPtr.Zero;
+        bool keepCurrent=false;
         hiddenHost = false;
         var foreground = GetForegroundWindow();
         var retained = new System.Collections.Generic.HashSet<IntPtr>();
@@ -301,12 +324,13 @@ sealed partial class RingWindow
                 hiddenHost = true;
                 return true;
             }
+            if (hwnd==currentHost) keepCurrent=true;
             if (found == IntPtr.Zero || hwnd == foreground) found = hwnd;
             return true;
         },IntPtr.Zero);
         knownHosts.Clear();
         knownHosts.UnionWith(retained);
-        return found;
+        return keepCurrent && found!=foreground ? currentHost : found;
     }
 
     void Position()
@@ -322,9 +346,7 @@ sealed partial class RingWindow
         {
             previousOrigin = null;
             wasOverlay = p.Overlay;
-            hostGeneration++;
-            overlayError = probeDenied = false;
-            usageOffset = null; usage = null; probe = 0; backoff = 1;
+            ResetUsage();
         }
         currentHost = h;
         host = null;
@@ -341,11 +363,7 @@ sealed partial class RingWindow
             {
                 hostSize = host.Value.Size;
                 hostDpi = dpi.DpiScaleX;
-                usageOffset = null;
-                usage = null;
-                hostGeneration++;
-                backoff = 1;
-                probe = 0;
+                ResetUsage();
             }
             var screen = Forms.Screen.FromHandle(h).Bounds;
             fullScreenHost=CoversScreen(b,screen) && !(IsZoomed(h) && ((long)GetWindowStyle(h,-16)&0x00C00000)!=0);
@@ -355,7 +373,7 @@ sealed partial class RingWindow
             {
                 hiddenHost = true;
                 host = null;
-                usage = null; usageOffset = null;
+                if (usage!=null || searching || scanning) ResetUsage();
             }
             else
             {
@@ -375,9 +393,10 @@ sealed partial class RingWindow
         {
             edge = -1;
             Slide(false);
-            var travel = Travel(r,Width);
-            Left = usageOffset is {} u ? frameOrigin.X + u.X : travel.Left + travel.Width*p.FollowX;
-            Top = usageOffset is {} v ? frameOrigin.Y + v.Y : travel.Top + travel.Height*p.FollowY;
+            var origin=usageOffset is {} offset ? new Point(frameOrigin.X+offset.X,frameOrigin.Y+offset.Y) :
+                FollowOrigin(r,new Rect(frameOrigin,hostSize),Width,p.FollowX,p.FollowY,p.Overlay);
+            Left=origin.X;
+            Top=origin.Y;
         }
         else
         {
@@ -474,94 +493,208 @@ sealed partial class RingWindow
             (rect.Top+rect.Height/2-b.Top)/dpi.DpiScaleY-13));
     }
 
-    (AutomationElement?,Point?) LocateUsage(IntPtr hwnd,Bounds bounds,DpiScale dpi,AutomationElement? cached)
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(System.Drawing.Point point);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd,uint flags);
+    static readonly PropertyCondition Buttons=new(AutomationElement.ControlTypeProperty,ControlType.Button);
+
+    readonly record struct UsageMatch(AutomationElement Button,Point Offset,AutomationElement? Parent);
+
+    static UsageMatch? MatchUsage(AutomationElement element,IntPtr hwnd,Bounds b,DpiScale dpi)
     {
-        if (cached!=null)
+        try
+        {
+            if (Validate(element,hwnd,b,dpi) is {} match)
+                return new(element,match.Offset,TreeWalker.RawViewWalker.GetParent(element));
+        }
+        catch (ElementNotAvailableException) { }
+        return null;
+    }
+
+    UsageMatch? CachedUsage(AutomationElement cached,IntPtr hwnd,Bounds b,DpiScale dpi)
+    {
+        var match=MatchUsage(cached,hwnd,b,dpi);
+        if (match!=null) System.Threading.Interlocked.Increment(ref cacheHits);
+        return match;
+    }
+
+    static AutomationElement? Hit(IntPtr hwnd,Bounds b,DpiScale dpi,Point relative)
+    {
+        var point=new Point(b.Left+relative.X*dpi.DpiScaleX,b.Top+relative.Y*dpi.DpiScaleY);
+        if (point.X<b.Left || point.X>=b.Right || point.Y<b.Top || point.Y>=b.Bottom) return null;
+        var hit=WindowFromPoint(new((int)point.X,(int)point.Y));
+        if (hit!=hwnd && GetAncestor(hit,2)!=hwnd) return null;
+        try { return AutomationElement.FromPoint(point); }
+        catch (ElementNotAvailableException) { return null; }
+    }
+
+    static UsageMatch? FromHit(AutomationElement? item,IntPtr hwnd,Bounds b,DpiScale dpi)
+    {
+        try
+        {
+            for (int depth=0;item!=null && depth<12;depth++)
+            {
+                if (item.Current.ControlType==ControlType.Window) break;
+                if (item.Current.ControlType==ControlType.Button)
+                    return MatchUsage(item,hwnd,b,dpi);
+                item=TreeWalker.RawViewWalker.GetParent(item);
+            }
+        }
+        catch (ElementNotAvailableException) { }
+        return null;
+    }
+
+    // A previous center only tells us where to ask UIA. During backoff also
+    // check siblings and the footer, which may move without a window resize.
+    static (UsageMatch? Match,int[]? Footer) QuickUsage(IntPtr hwnd,Bounds b,DpiScale dpi,
+        Point? previous,AutomationElement? parent)
+    {
+        if (previous is {} point && FromHit(Hit(hwnd,b,dpi,point),hwnd,b,dpi) is {} found)
+            return (found,null);
+        if (parent!=null)
         {
             try
             {
-                if (Validate(cached,hwnd,bounds,dpi) is {} match)
-                {
-                    System.Threading.Interlocked.Increment(ref cacheHits);
-                    return (cached,match.Offset);
-                }
+                foreach (AutomationElement button in parent.FindAll(TreeScope.Children,Buttons))
+                    if (MatchUsage(button,hwnd,b,dpi) is {} sibling) return (sibling,null);
             }
             catch (ElementNotAvailableException) { }
         }
-        var root = AutomationElement.FromHandle(hwnd);
-        // The native fixture must only inspect controls under its own HWND.
-        foreach (double y in smoke ? Array.Empty<double>() : new double[]{80,104,56})
+        var footer=Hit(hwnd,b,dpi,new Point(28,(b.Bottom-b.Top)/dpi.DpiScaleY-28));
+        if (footer==null) return (null,null);
+        try { return (FromHit(footer,hwnd,b,dpi),footer.GetRuntimeId()); }
+        catch (ElementNotAvailableException) { return (null,null); }
+    }
+
+    // On cold start there may only be an update button. Remember a container
+    // to search, never an unverified button or a display/click coordinate.
+    static (UsageMatch? Match,AutomationElement Parent) ScanUsage(IntPtr hwnd,Bounds b,DpiScale dpi)
+    {
+        var root=AutomationElement.FromHandle(hwnd);
+        AutomationElement? footer=null;
+        foreach (AutomationElement button in root.FindAll(TreeScope.Descendants,Buttons))
         {
-            var point=new Point(bounds.Left+28*dpi.DpiScaleX,bounds.Bottom-y*dpi.DpiScaleY);
-            AutomationElement? item;
-            try { item=AutomationElement.FromPoint(point); }
-            catch (ElementNotAvailableException) { continue; }
-            for (int depth=0;item!=null && depth<4;depth++)
+            if (MatchUsage(button,hwnd,b,dpi) is {} match) return (match,root);
+            try
             {
-                try
-                {
-                    if (Validate(item,hwnd,bounds,dpi) is {} match) return (item,match.Offset);
-                    item=TreeWalker.ControlViewWalker.GetParent(item);
-                }
-                catch (ElementNotAvailableException) { break; }
+                if (footer!=null) continue;
+                var rect=button.Current.BoundingRectangle;
+                if (rect.Top>=b.Bottom-64*dpi.DpiScaleY && EligibleControl(rect,b,dpi))
+                    footer=TreeWalker.RawViewWalker.GetParent(button);
             }
-        }
-        System.Threading.Interlocked.Increment(ref fullScans);
-        var buttons = root.FindAll(TreeScope.Descendants,
-            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button));
-        foreach (AutomationElement button in buttons)
-        {
-            try { if (Validate(button,hwnd,bounds,dpi) is {} match) return (button,match.Offset); }
             catch (ElementNotAvailableException) { }
         }
-        return (null,null);
+        return (null,footer ?? root);
     }
 
     static int NextDelay(int delay,bool found) => found ? 1 : Math.Min(delay*2,15);
 
-    async Task Probe(IntPtr hwnd, Bounds bounds, DpiScale dpi)
+    bool StillCurrent(IntPtr hwnd,int generation,Bounds bounds) =>
+        !stop.IsCancellationRequested && p.Overlay && p.Ring && currentHost==hwnd &&
+        host!=null && !hostMoving && generation==hostGeneration && IsWindowVisible(hwnd) &&
+        !IsIconic(hwnd) && !Cloaked(hwnd) && GetWindowRect(hwnd,out var latest) &&
+        latest.Left==bounds.Left && latest.Top==bounds.Top && latest.Right==bounds.Right && latest.Bottom==bounds.Bottom;
+
+    void AttachUsage(UsageMatch match)
     {
-        searching = true;
-        var generation = hostGeneration;
-        var cached = usage;
-        var started = Stopwatch.GetTimestamp();
-        bool moved = false;
-        bool Current() => !stop.IsCancellationRequested && p.Overlay && currentHost==hwnd && generation==hostGeneration;
+        bool reposition=usageOffset!=match.Offset;
+        if (usage==null) hostGeneration++; // Invalidate an older in-flight scan.
+        usage=match.Button;
+        usageOffset=match.Offset;
+        lastCenter=new Point(match.Offset.X+13,match.Offset.Y+13);
+        lastParent=match.Parent;
+        footerId=null;
+        overlayError=probeDenied=false;
+        backoff=1;
+        nextScan=0;
+        probe=Environment.TickCount64+260;
+        if (reposition) PositionOnHost(currentHost);
+    }
+
+    void DropUsage()
+    {
+        hostGeneration++;
+        usage=null;
+        usageOffset=null;
+        probe=nextScan=0;
+        backoff=1;
+    }
+
+    void ProbeFailed(Exception error)
+    {
+        if (usage!=null) DropUsage();
+        probeFailures++;
+        probeDenied=error is UnauthorizedAccessException || error.HResult==unchecked((int)0x80070005);
+        if (probeDenied) lastParent=null;
+        probe=Environment.TickCount64+(probeDenied ? 1000 : 180);
+    }
+
+    // Full descendant enumeration may block in the provider. Keep at most one
+    // such request outstanding and let the short probes run independently.
+    async Task Scan(IntPtr hwnd,Bounds b,DpiScale dpi,int generation)
+    {
+        scanning=true;
+        fullScans++;
+        lastScan=Environment.TickCount64;
+        nextScan=lastScan+backoff*1000;
+        backoff=NextDelay(backoff,false);
         try
         {
-            var result = await Task.Run(() => LocateUsage(hwnd,bounds,dpi,cached));
-            if (Current())
-            {
-                // A UIA lookup can finish after the window has moved. Retry at rest.
-                if (hostMoving || !GetWindowRect(hwnd,out var latest) || latest.Left!=bounds.Left || latest.Top!=bounds.Top)
-                {
-                    moved = true;
-                    return;
-                }
-                (usage,usageOffset) = result;
-                probeDenied=false;
-                if (usage!=null) overlayError=false;
-            }
+            var result=await Task.Run(()=>ScanUsage(hwnd,b,dpi));
+            if (!StillCurrent(hwnd,generation,b)) return;
+            if (result.Match is {} match) AttachUsage(match);
+            else lastParent=result.Parent;
         }
         catch (Exception ex)
         {
-            if (Current())
+            if (StillCurrent(hwnd,generation,b)) ProbeFailed(ex);
+        }
+        finally { scanning=false; }
+    }
+
+    async Task Probe(IntPtr hwnd, Bounds bounds, DpiScale dpi)
+    {
+        searching=true;
+        var generation=hostGeneration;
+        var cached=usage;
+        var started=Stopwatch.GetTimestamp();
+        try
+        {
+            if (cached!=null)
             {
-                usage = null;
-                usageOffset = null;
-                probeFailures++;
-                probeDenied = ex is UnauthorizedAccessException || ex.HResult==unchecked((int)0x80070005);
+                var result=await Task.Run(()=>CachedUsage(cached,hwnd,bounds,dpi));
+                if (!StillCurrent(hwnd,generation,bounds)) return;
+                if (result is {} match) AttachUsage(match);
+                else
+                {
+                    DropUsage();
+                    PositionOnHost(hwnd); // Don't await a traversal before restoring the normal ring.
+                }
+                return;
             }
+
+            quickProbes++;
+            var previous=lastCenter;
+            var parent=lastParent;
+            var quick=await Task.Run(()=>QuickUsage(hwnd,bounds,dpi,previous,parent));
+            if (!StillCurrent(hwnd,generation,bounds)) return;
+            if (quick.Match is {} found) { AttachUsage(found); return; }
+            if (quick.Footer is {} id && (footerId==null || !footerId.SequenceEqual(id)))
+            {
+                footerId=id;
+                // Some providers recreate peers on every frame. Coalesce that churn.
+                nextScan=Math.Min(nextScan,lastScan+450);
+                backoff=1;
+            }
+            if (!scanning && Environment.TickCount64>=nextScan) _=Scan(hwnd,bounds,dpi,generation);
+        }
+        catch (Exception ex)
+        {
+            if (StillCurrent(hwnd,generation,bounds)) ProbeFailed(ex);
         }
         finally
         {
-            if (Current())
-            {
-                lastProbeMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                probe = moved ? 0 : Environment.TickCount64 + (usage == null ? backoff*1000 : 750);
-                if (!moved) backoff = NextDelay(backoff,usage!=null);
-            }
-            searching = false;
+            lastProbeMs=(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            searching=false;
         }
     }
 
@@ -600,9 +733,7 @@ sealed partial class RingWindow
         {
             if (generation!=hostGeneration) return;
             overlayError=true;
-            usage=null;
-            usageOffset=null;
-            probe=Environment.TickCount64+1000;
+            DropUsage();
             Position();
         }
     }

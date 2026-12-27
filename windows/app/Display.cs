@@ -182,7 +182,6 @@ sealed partial class RingWindow
 
     string OverlayHint => !p.Overlay || currentHost==IntPtr.Zero ? "" : OverlayStatus switch
     {
-        "controlMissing" => "\n"+L("overlay.controlMissing"),
         "pressFailed" => "\n"+L("overlay.pressFailed"),
         "accessMissing" => "\n"+L("accessMissing"),
         _ => ""

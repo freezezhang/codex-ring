@@ -182,7 +182,7 @@ sealed partial class RingWindow : Window
         };
         face.Press = () => {
             hover.IsOpen = false;
-            if (overlayActive) InvokeUsage();
+            if (overlayActive && usage!=null && p.Overlay) InvokeUsage();
             else TogglePanel(this);
         };
         face.OpenMenu = () => Menu(true);

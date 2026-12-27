@@ -99,16 +99,16 @@ sealed partial class RingWindow
             });
             await Task.Delay(150);
             Check(invoked==1,"W08 real invoke");
-            var cached = await Task.Run(()=>LocateUsage(h,b,dpi,button));
-            Check(cached.Item1==button && fullScans==0 && cacheHits==1,"W09 cached probe");
+            var cached = await Task.Run(()=>CachedUsage(button!,h,b,dpi));
+            Check(cached?.Button==button && fullScans==0 && cacheHits==1,"W09 cached probe");
             var start = System.Diagnostics.Stopwatch.GetTimestamp();
             for (int i=1; i<=8; i++)
             {
                 first.Left+=2;
                 first.UpdateLayout();
                 Check(GetWindowRect(h,out b),"W10 move");
-                cached = await Task.Run(()=>LocateUsage(h,b,dpi,button));
-                Check(cached.Item1==button && fullScans==0,"W10 cached movement");
+                cached = await Task.Run(()=>CachedUsage(button!,h,b,dpi));
+                Check(cached?.Button==button && fullScans==0,"W10 cached movement");
             }
             var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
             nativeProbeSummary = $"8 moves, {cacheHits-1} cached lookups, {fullScans} full scans, {elapsed.TotalMilliseconds:0} ms";
@@ -140,10 +140,10 @@ sealed partial class RingWindow
 
             async Task RefreshOverlay()
             {
-                probe=0;
+                probe=nextScan=0;
                 PositionOnHost(h);
-                for (int i=0; searching && i<100; i++) await Task.Delay(25);
-                Check(!searching,"W08 probe timeout");
+                for (int i=0; (searching || scanning) && i<100; i++) await Task.Delay(25);
+                Check(!searching && !scanning,"W08 probe timeout");
                 PositionOnHost(h);
                 UpdateLayout();
             }
@@ -184,9 +184,13 @@ sealed partial class RingWindow
             Check(await Task.Run(()=>Validate(button!,h,b,dpi)!=null),"W08 restored control");
             await RefreshOverlay();
             Check(overlayActive && Width==26,"W08 reattach overlay");
-            usageButton.Content="Usage settings";
             usageButton.IsEnabled=false;
-            Check(await Task.Run(()=>Validate(button!,h,b,dpi)==null),"W08 stale control");
+            Check(await Task.Run(()=>Validate(button!,h,b,dpi)==null),"W08 disabled control");
+            // Same live peer and rectangle, now an actionable update button.
+            usageButton.Content="可更新";
+            usageButton.IsEnabled=true;
+            first.UpdateLayout();
+            Check(await Task.Run(()=>Validate(button!,h,b,dpi)==null),"W08 replaced control");
             LeftClick();
             for (int i=0; !overlayError && i<100; i++) await Task.Delay(25);
             Check(overlayError && invoked==2 && usage==null,"W08 refuse stale click");
@@ -218,6 +222,7 @@ sealed partial class RingWindow
             for (int i=0; popup.Closes==0 && i<100 && !overlayError; i++) await Task.Delay(25);
             Check(popup.Opens==1 && popup.Closes==1 && !overlayError,"W08 collapse popup once");
             nativeProbeSummary+="\nDeep expand-only popup: owner, overlay, expand and collapse passed";
+            await CheckOverlayRecovery(first,LeftClick,()=>MouseEvent(MouseRightButtonUpEvent,MouseButton.Right));
             p.Overlay=false;
             first.WindowState=WindowState.Minimized;
             await Task.Delay(150);
@@ -303,6 +308,11 @@ sealed partial class RingWindow
             var dpi = new DpiScale(scale,scale);
             var footer = new Rect(frame.Left+318*scale,frame.Bottom-41*scale,37*scale,36*scale);
             Check(EligibleControl(footer,frame,dpi),"R05 valid footer control");
+            var followArea=new Rect(frame.Left/scale,frame.Top/scale,800,532);
+            Check(FollowOrigin(followArea,followArea,76,.55,1,true)==Travel(followArea,76).TopRight,"T09 safe default");
+            foreach (var safe in new[]{(.9,1.0),(.55,.5)})
+                Check(FollowOrigin(followArea,followArea,76,safe.Item1,safe.Item2,true)==
+                    FollowOrigin(followArea,followArea,76,safe.Item1,safe.Item2,false),"T09 safe position unchanged");
             footer.Offset(37*scale,-80*scale);
             Check(!EligibleControl(footer,frame,dpi),"R05 chat outside footer");
         }
