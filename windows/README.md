@@ -4,7 +4,7 @@
 
 ## 查看额度
 
-- **任务栏通知区域**直接显示所选周期的额度百分数。本周是圆角方形，5 小时是圆形。默认只显示本周。账号支持双周期时，可在「圆环」勾选两个周期，通知区域会各显示一个图标。切换圆环中心不影响这两个读数。悬停看周期、精确百分比和重置时间，左键打开完整面板，右键打开菜单。
+- **任务栏通知区域**使用一个图标显示额度。只选一个周期时显示单环，同时选中本周和 5 小时时显示同心双环，外圈为本周、内圈为 5 小时。中心数字与悬浮圆环同步，支持自动选择。已用时顺时针绘制，剩余时逆时针绘制。悬停可看各周期的百分比和重置时间，左键或右键均可打开完整用量面板，再点任一键即可收起。
 - **托盘可见性**由「显示」里的两个开关控制。关闭数字时只显示应用图标。Windows 可能把图标折叠到时钟旁的「∧」里，可把图标从隐藏区拖到常显区。图标的位置和顺序由系统管理。
 - **圆环**外圈为本周，内圈为 5 小时。仅有周额度时显示单环。已勾选但暂时失效的周期显示为「—」。拖动可移动，点击打开紧凑订阅卡片，右键打开菜单。从圆环打开的紧凑面板始终显示自然重置倒计时。托盘完整面板在剩余时间不少于 24 小时时显示北京时间，不足 24 小时自动切换为时、分、秒倒计时，文字颜色保持不变。重置卡保留原有的变色和到期规则。圆环悬停提示和朗读也使用自然重置倒计时。
 - **设置**分为通用、显示、圆环、订阅、API、提醒、关于。设置保存在当前用户的 `HKCU\Software\CodexRing`。语言资源与 macOS 共用。时间预测采用周期内平均使用速度，只作估算。额度和账号信息独立刷新，超过五分钟的额度不再显示。
@@ -17,7 +17,7 @@
 
 ## 实机复验
 
-- 在「关于」连点图标 5 次，勾选「预览双周期托盘图标」。预览会暂时开启调试，可将本周和 5 小时的已用比例分别调到 38% 和 77%。关闭预览或调试窗口，会恢复原来的显示选择。如果预览前已在调试，仍会保持调试状态。
+- 在「关于」连点应用图标 5 次，打开「启用调试」即可在托盘预览双环，即使账号只有周额度也能预览。两个滑块同时更新悬浮圆环和托盘图标。调试期间可切换显示周期，关闭「启用调试」后恢复真实数据和原有显示偏好。
 - 调试窗的「聚焦圆环」可用来验证 Enter 打开卡片、Shift+F10 打开菜单、Esc 关闭。窗口诊断显示控件扫描、缓存命中、异常次数和最近一次探测耗时。
 - 覆盖失败时，可在「圆环」的覆盖状态下点击「重新查找额度控件」。调试窗口的「窗口信息」可重置位置和发送测试通知。系统禁用动画时，彩带预览不可用。
 - [逐项验收与 Mac 对照步骤](../docs/windows-parity.md#复验清单)
@@ -36,7 +36,7 @@ The x64 publish includes .NET. Close the running app before rebuilding in place 
 
 Use `./windows/test.ps1 -Smoke` on a Windows desktop to exercise the WPF controls. Add `-NativeChecks` to create temporary local test windows, minimize and close them, invoke a fixture button, and check animation cleanup when animations are enabled. This does not click the user's Codex app. The optional `-Live` check is separate.
 
-Run the app with `--smoke` to exercise both panels, all settings pages, and reopening settings with synthetic data. Set `CODEXRING_PREVIEW` to an existing output directory for PNGs. The UI smoke test needs a Windows desktop. To use the regular app, left-click either notification area icon for details, right-click for settings, or launch the app again.
+Run the app with `--smoke` to exercise both panels, all settings pages, and reopening settings with synthetic data. Set `CODEXRING_PREVIEW` to an existing output directory for PNGs. The UI smoke test needs a Windows desktop. To use the regular app, left-click or right-click the notification area icon to toggle the full usage panel. Right-click the floating ring for its menu.
 
 ## Local packaging and upgrade checks
 

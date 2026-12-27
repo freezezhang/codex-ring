@@ -106,36 +106,36 @@ sealed partial class RingWindow
     [DllImport("user32.dll")]
     static extern bool DestroyIcon(IntPtr hIcon);
 
-    // Keep each period on its own native notification icon even when the ring center changes.
-    bool weekIcon, hoursIcon;
-    void UpdateTray(Quota[] rows)
+    // The desktop and tray share the selected periods and center, including debug data.
+    bool ShowTray => debug || p.Tray;
+    void UpdateTray(Quota[] rows,Quota? center)
     {
-        var weekRow = rows.FirstOrDefault(q => q.Minutes == 10080);
-        var hoursRow = rows.FirstOrDefault(q => q.Minutes == 300);
-        bool show = previewBoth || p.Tray, numbers = previewBoth || p.Number;
-        weekIcon = show && (!numbers || weekRow != null);
-        hoursIcon = show && numbers && hoursRow != null;
-        if (weekIcon) PaintTray(tray,numbers ? weekRow : null);
-        if (hoursIcon) PaintTray(hoursTray,hoursRow);
-        tray.Visible = weekIcon && !smoke;
-        hoursTray.Visible = hoursIcon && !smoke;
+        if (ShowTray)
+        {
+            if (debug || p.Number) PaintTray(tray,rows,center);
+            else PaintTray(tray,[],null);
+        }
+        tray.Visible = ShowTray && !smoke;
     }
 
-    void PaintTray(Forms.NotifyIcon target, Quota? row)
+    void PaintTray(Forms.NotifyIcon target,Quota[] rows,Quota? center)
     {
-        string tip = "CodexRing";
-        if (row != null)
+        string tip="CodexRing";
+        if (rows.Length>0)
         {
-            if (debug) tip += " · " + L("debug.badge");
-            tip += " · " + Period(row) + "\n";
-            tip += row.Used == null ? SlotStatus(row) : Metric + " " + Percent(row) + "\n" +
-                (row.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"));
+            if (debug) tip+=" · "+L("debug.badge");
+            foreach (var row in rows)
+            {
+                tip+="\n"+Period(row)+" · ";
+                tip+=row.Used==null ? SlotStatus(row) : Metric+" "+Percent(row)+"\n"+
+                    (row.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"));
+            }
         }
-        target.Text = tip[..Math.Min(127,tip.Length)];
-        string label = row?.Used == null ? "–" : QuotaState.Percent(Value(row),true);
-        var key = row == null ? "icon" : $"{label}/{row.Used}";
+        target.Text=tip[..Math.Min(127,tip.Length)];
+        object key=rows.Length==0 ? "icon" : (rows.Length,rows[0].Minutes,rows[0].Used,
+            rows[^1].Used,center?.Minutes,p.Used,dark,Contrast);
         if (key.Equals(target.Tag)) return;
-        if (row == null)
+        if (rows.Length==0)
         {
             using var stream = Application.GetResourceStream(new Uri("icon.png",UriKind.Relative)).Stream;
             using var source = new D.Bitmap(stream);
@@ -145,27 +145,66 @@ sealed partial class RingWindow
         else
         {
             using var bmp = new D.Bitmap(64,64);
-            using var g = D.Graphics.FromImage(bmp);
-            g.SmoothingMode = D.Drawing2D.SmoothingMode.AntiAlias;
-            g.TextRenderingHint = D.Text.TextRenderingHint.AntiAliasGridFit;
-            bool shortWindow = row.Minutes == 300;
-            var color = row.Used switch {
-                null => 0xA2AEBD, >=90 => 0xFF878E, >=80 => 0xFFB362, >=70 => 0xF9D564,
-                _ => shortWindow ? 0x69DBBF : 0x80C5FF
-            };
-            using var fill = new D.SolidBrush(D.Color.FromArgb(unchecked((int)0xff000000) | color));
-            if (shortWindow) g.FillEllipse(fill,0,0,64,64);
-            else g.FillRoundedRectangle(fill,new D.Rectangle(0,3,64,58),new D.Size(12,12));
-            using var font = new D.Font("Segoe UI",46,D.FontStyle.Bold,D.GraphicsUnit.Pixel);
-            using var format = new D.StringFormat { Alignment = D.StringAlignment.Center,
-                LineAlignment = D.StringAlignment.Center, FormatFlags = D.StringFormatFlags.NoWrap };
-            g.TranslateTransform(32,30);
-            if (label.Length == 3) g.ScaleTransform(shortWindow ? .61f : .68f,.9f);
-            else if (shortWindow && label.Length == 2) g.ScaleTransform(.91f,1f);
-            g.DrawString(label,font,D.Brushes.Black,D.PointF.Empty,format);
+            DrawTrayRing(bmp,rows,center);
             SetIcon(target,bmp);
         }
         target.Tag = key;
+    }
+
+    // Explorer scales this square down to 16–32 px. Center the visible glyphs
+    // rather than the font line box, leaving a clear gap inside the stroke.
+    void DrawTrayRing(D.Bitmap bitmap,Quota[] rows,Quota? center)
+    {
+        using var g=D.Graphics.FromImage(bitmap);
+        g.SmoothingMode=D.Drawing2D.SmoothingMode.AntiAlias;
+        g.PixelOffsetMode=D.Drawing2D.PixelOffsetMode.Half;
+        bool dual=rows.Length==2;
+        static D.Color Rgb(int rgb)=>D.Color.FromArgb(unchecked((int)0xff000000) | rgb);
+        var faceColor=Contrast ? D.SystemColors.Window : Rgb(dark ? DarkSurface : 0xFAFAFA);
+        var ink=Contrast ? D.SystemColors.WindowText : Rgb(dark ? 0xFFFFFF : 0x171717);
+        var track=Contrast ? D.SystemColors.GrayText : Rgb(dark ? 0x62686F : 0xB6BEC7);
+        using var fill=new D.SolidBrush(faceColor);
+        using var pen=new D.Pen(track,dual ? 4 : 6);
+        for (int i=0;i<rows.Length;i++)
+        {
+            var row=rows[i];
+            // Fill the icon to its edge. At 32 px each concentric stroke
+            // spans two pixels with a one-pixel gap between the rings.
+            float inset=pen.Width/2 + i*6;
+            var bounds=new D.RectangleF(inset,inset,64-2*inset,64-2*inset);
+            if (i==0) g.FillEllipse(fill,bounds);
+            pen.Color=track;
+            g.DrawEllipse(pen,bounds);
+            if (row.Used==null) continue;
+            double value=Math.Clamp(Value(row),0,100);
+            if (value<=0) continue;
+            pen.Color=Contrast ? ink : Rgb(row.Used switch {
+                >=90 => dark ? 0xFF878E : 0xC44252,
+                >=80 => dark ? 0xFFB362 : 0xC56816,
+                >=70 => dark ? 0xF9D564 : 0xA87900,
+                _ when !dual && row.Minutes==300 => dark ? 0x69DBBF : 0x00856D,
+                _ => dark ? 0x80C5FF : 0x1977BF
+            });
+            pen.StartCap=pen.EndCap=D.Drawing2D.LineCap.Round;
+            if (value>=100) g.DrawEllipse(pen,bounds);
+            else g.DrawArc(pen,bounds,-90,(float)(value*(p.Used ? 3.6 : -3.6)));
+        }
+
+        string label=center==null ? "–" : QuotaState.Percent(Value(center),true);
+        using var glyphs=new D.Drawing2D.GraphicsPath();
+        using var font=new D.FontFamily("Segoe UI");
+        using var format=D.StringFormat.GenericTypographic;
+        glyphs.AddString(label,font,(int)D.FontStyle.Bold,48,D.PointF.Empty,format);
+        var box=glyphs.GetBounds();
+        float height=label.Length switch { 1=>dual ? 32 : 38, 2=>dual ? 28 : 34, _=>dual ? 24 : 28 };
+        float maxWidth=(dual ? 32 : 40)+(label.Length==3 ? 2 : 0);
+        float sy=center==null ? 1 : height/box.Height;
+        float sx=Math.Min(sy,maxWidth/box.Width);
+        g.TranslateTransform(32,32);
+        g.ScaleTransform(sx,sy);
+        g.TranslateTransform(-box.Left-box.Width/2,-box.Top-box.Height/2);
+        using var digits=new D.SolidBrush(ink);
+        g.FillPath(digits,glyphs);
     }
 
     static void SetIcon(Forms.NotifyIcon target,D.Bitmap bmp)
@@ -216,7 +255,7 @@ sealed partial class RingWindow
     {
         presented = Signature;
         var rows = Selected;
-        var center = FocusRow;
+        var center = QuotaState.Center(rows,p.Center,p.Days,Now);
         double size = overlayActive ? 26 : p.Size;
         Width = Height = size;
         face.Children.Clear();
@@ -278,7 +317,7 @@ sealed partial class RingWindow
         layout.Children.Add(stack);
         face.Children.Add(layout);
         hover.Content = HoverText();
-        UpdateTray(rows);
+        UpdateTray(rows,center);
         System.Windows.Automation.AutomationProperties.SetName(face,RingDescription(rows,center));
         var help=overlayActive ? L("ring.help.overlay") : L("ring.help.quotaPanel")+" "+
             L(p.Overlay ? "ring.help.overlayLocked" : p.Locked ? "ring.help.locked" :

@@ -51,7 +51,7 @@ sealed partial class RingWindow
         panel?.Close();
         if (settings == null)
         {
-            settings = new Window { Width = 824, Height = Math.Min(756,SystemParameters.WorkArea.Height-32), MinWidth = 710, MinHeight = 480, Icon = Icon,
+            settings = new Window { Width = 824, Height = Math.Min(756,SystemParameters.WorkArea.Height-32), MinWidth = 710, MinHeight = 480, Icon = taskbarIcon,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen, UseLayoutRounding = true,
                 FontFamily = new("Segoe UI, Microsoft YaHei UI"), FontSize = 14 };
             settings.SourceInitialized += (sender,_) => ThemeWindow((Window)sender!);
@@ -284,8 +284,8 @@ sealed partial class RingWindow
                 break;
             case 2:
                 Section("settings.ring.section");
-                Switch("period.week.quota",!HasHours || p.Week,v => p.Week = v,HasHours && p.Hours);
-                Switch("period.fiveHours.quota",HasHours && p.Hours,v => p.Hours = v,HasHours && p.Week);
+                Switch("period.week.quota",!HasHours || ShowWeek,v => ShowWeek = v,HasHours && ShowHours);
+                Switch("period.fiveHours.quota",HasHours && ShowHours,v => ShowHours = v,HasHours && ShowWeek);
                 if (Selected.Length > 1)
                     Segments("settings.ring.center",[L("period.week.short"),L("period.fiveHours.short"),L("settings.ring.center.lower")],p.Center,i => p.Center = i);
                 else

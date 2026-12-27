@@ -110,8 +110,6 @@ sealed partial class RingWindow
         Local("ring.help.overlay","Click for Codex usage. Right-click for settings.","点击打开 Codex 用量菜单，右键打开设置。","按一下開啟 Codex 用量選單，按右鍵開啟設定。","クリックで Codex 使用量、右クリックで設定を開きます。","클릭하면 Codex 사용량, 우클릭하면 설정이 열립니다.");
         Local("windowsKeyPrompt","Stored only on this PC","仅保存在这台电脑上","僅保存在這台電腦上","この PC にのみ保存","이 PC에만 저장");
         Local("appearanceSection","Appearance and system tray","外观与托盘","外觀與系統匣","外観とシステムトレイ","모양과 시스템 트레이");
-        Local("previewBoth","Preview both tray icons","预览双周期托盘图标","預覽雙週期系統匣圖示","両方のトレイアイコンをプレビュー","두 트레이 아이콘 미리 보기");
-        Local("previewBoth.help","Only while this debug window is open","仅在调试窗口打开时生效，不更改显示偏好","僅在偵錯視窗開啟時生效","このデバッグ画面を閉じると元に戻ります","디버그 창을 닫으면 복원됩니다");
         Local("focusRing","Focus ring","聚焦圆环","聚焦圓環","リングにフォーカス","링에 포커스");
         Local("testNotice","Send test notification","发送测试通知","傳送測試通知","テスト通知を送信","테스트 알림 보내기");
         Local("noticeBody","Test notification","测试通知","測試通知","テスト通知","테스트 알림");

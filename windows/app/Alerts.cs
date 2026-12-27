@@ -110,12 +110,11 @@ sealed partial class RingWindow
     Forms.NotifyIcon NotificationIcon()
     {
         if (tray.Visible) return tray;
-        if (hoursTray.Visible) return hoursTray;
         iconExpiry.Stop();
         if (temporaryIcon == null)
         {
             temporaryIcon = new();
-            PaintTray(temporaryIcon,null);
+            PaintTray(temporaryIcon,[],null);
             temporaryIcon.Visible = !smoke;
         }
         iconExpiry.Start();

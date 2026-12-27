@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using D = System.Drawing;
+using Forms = System.Windows.Forms;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Threading;
@@ -81,6 +83,7 @@ sealed partial class RingWindow
             await CheckRingActions();
             CheckMenuAppearance();
             Settings();
+            CheckTaskbarIcon(settings!);
             CheckSettingsState();
             for (page = 0; page < pages.Length; page++)
             {
@@ -125,9 +128,10 @@ sealed partial class RingWindow
             page = 6;
             showWindowInfo = showDiagnostics = true;
             ShowDebug();
-            Check(Descendants<Slider>(debugWindow!).Count()==2 && Descendants<System.Windows.Controls.Primitives.ToggleButton>(debugWindow!).Count()==5 &&
+            Check(Descendants<Slider>(debugWindow!).Count()==2 && Descendants<System.Windows.Controls.Primitives.ToggleButton>(debugWindow!).Count()==4 &&
                 Descendants<TextBox>(debugWindow!).Count()==3,"D03 debug controls");
             Check(debugWindow?.IsVisible == true && !DiagnosticText().Contains("example.com"),"D03 separate diagnostics");
+            CheckTaskbarIcon(debugWindow!);
             SavePreview((FrameworkElement)debugWindow!.Content,"debug");
             p.Theme=2;
             SetTheme();
@@ -136,7 +140,14 @@ sealed partial class RingWindow
             debugWindow.Close();
             p.Theme=1;
             SetTheme();
-            TogglePanel(null);
+            async Task ClickTray(Forms.MouseButtons button)
+            {
+                TrayMouseClick(tray,new Forms.MouseEventArgs(button,1,0,0,0));
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                Check(!menuOpen && activeMenu?.IsOpen!=true,"U01 tray must not open the ring menu");
+            }
+            dismissed=default;
+            await ClickTray(Forms.MouseButtons.Left);
             if (panel == null || compact || accountHeader?.Child==null || details?.Children.Count != 2) throw new InvalidOperationException("Full panel");
             var quotaCard = details.Children[0];
             for (int i=0; i<60; i++) PanelTick();
@@ -144,9 +155,12 @@ sealed partial class RingWindow
             SavePreview((FrameworkElement)panel.Content,"panel",2);
             p.Theme=2;
             SetTheme();
-            panel.Close();
+            await ClickTray(Forms.MouseButtons.Right);
+            Check(panel==null,"U01 right click closes the left-click panel");
             dismissed=default;
-            TogglePanel(null);
+            await ClickTray(Forms.MouseButtons.Right);
+            Check(panel is {IsVisible:true} && !compact && accountHeader?.Child!=null &&
+                details?.Children.Count==2,"U01 right click opens the full panel");
             SavePreview((FrameworkElement)panel!.Content,"panel-dark",2);
             var viewer = Descendants<ScrollViewer>(panel).Single();
             Check(viewer.ViewportHeight<viewer.MaxHeight-1 || viewer.ScrollableHeight==0,"Dual quota and API fit without scroll");
@@ -156,7 +170,7 @@ sealed partial class RingWindow
             panel.UpdateLayout();
             Check(viewer.VerticalOffset>0 && accountHeader!.IsVisible,"Fixed header and scroll");
             SavePreview((FrameworkElement)panel.Content,"panel-scrolled",2);
-            panel.Close();
+            await ClickTray(Forms.MouseButtons.Left);
             if (panel != null) throw new InvalidOperationException("Panel did not close");
             dismissed = default;
             TogglePanel(this);
@@ -335,16 +349,16 @@ sealed partial class RingWindow
         data = new(new() { ["codex"] = [new(10080,38,Now.AddDays(3)),new(300,77,Now.AddSeconds(-1))] },
             "", "", 0, []);
         Apply();
-        if (FocusRow != null || Selected.Length != 2 || !weekIcon || !hoursIcon ||
-            !tray.Text.Contains("62%") || hoursTray.Text.Contains('%') || !hoursTray.Text.Contains(L("reset.waiting")))
+        if (FocusRow != null || Selected.Length != 2 || !ShowTray ||
+            !tray.Text.Contains("62%") || tray.Text.Count(c=>c=='%')!=1 || !tray.Text.Contains(L("reset.waiting")))
             throw new InvalidOperationException("Expired 5-hour center was replaced");
         SavePreview(face,"expired-center");
         received = Now.AddSeconds(-301);
         Present();
-        if (Live.Length != 0 || tray.Text.Contains('%') || hoursTray.Text.Contains('%') || State != L("status.stale"))
+        if (Live.Length != 0 || tray.Text.Contains('%') || State != L("status.stale"))
             throw new InvalidOperationException("Old quota is visible");
         SetOffline(true);
-        if (State != L("status.offline") || !HasHours || tray.Text.Contains('%') || hoursTray.Text.Contains('%'))
+        if (State != L("status.offline") || !HasHours || tray.Text.Contains('%'))
             throw new InvalidOperationException("Offline presentation");
         SetOffline(false);
         data = original;
@@ -352,7 +366,7 @@ sealed partial class RingWindow
         status = "status.available";
         p.Number = false;
         Draw();
-        if (!weekIcon || hoursIcon || tray.Text != "CodexRing") throw new InvalidOperationException("Hidden tray numbers");
+        if (!ShowTray || tray.Text != "CodexRing") throw new InvalidOperationException("Hidden tray numbers");
         p.Number = true;
         p.Center = originalCenter;
         p.Hours = originalHours;
@@ -463,47 +477,197 @@ sealed partial class RingWindow
         Apply();
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageW")]
+    static extern IntPtr ReadIconMessage(IntPtr hwnd,uint message,IntPtr size,IntPtr data);
+
+    static void CheckTaskbarIcon(Window window)
+    {
+        const uint wmGetIcon=0x007F;
+        var hwnd=new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        var handle=ReadIconMessage(hwnd,wmGetIcon,1,0);
+        Check(handle!=IntPtr.Zero,"Taskbar icon handle");
+        using var icon=D.Icon.FromHandle(handle);
+        using var image=icon.ToBitmap();
+        int mid=image.Width/2;
+        int visible=Enumerable.Range(0,image.Width).Count(x=>image.GetPixel(x,mid).A>=128);
+        Check(visible>=image.Width*.95 && image.GetPixel(0,0).A<32,"Taskbar icon padding");
+        var output=Environment.GetEnvironmentVariable("CODEXRING_PREVIEW");
+        if (!string.IsNullOrEmpty(output))
+            image.Save(Path.Combine(output,"taskbar.png"),D.Imaging.ImageFormat.Png);
+    }
+
+    void CheckTrayRings(string? output)
+    {
+        var saved=(dark,highContrast,p.Used);
+        using var icon=new System.Windows.Forms.NotifyIcon();
+        void Paint(params Quota[] rows)=>PaintTray(icon,rows,QuotaState.Center(rows,0,p.Days,Now));
+        void CheckSize(D.Bitmap image,int minHeight)
+        {
+            Check(image.GetPixel(0,32).A>220 && image.GetPixel(63,32).A>220 &&
+                image.GetPixel(32,0).A>220 && image.GetPixel(32,63).A>220,"U01 full tray diameter");
+            int digitRows=Enumerable.Range(12,40).Count(y=>Enumerable.Range(16,32).Any(x=>
+                dark ? image.GetPixel(x,y).R>210 : image.GetPixel(x,y).R<60));
+            Check(digitRows>=minHeight,"U01 tray number height "+digitRows);
+        }
+        using var sheet=new D.Bitmap(384,240);
+        using var dual=new D.Bitmap(384,240);
+        using var pair=D.Graphics.FromImage(dual);
+        pair.InterpolationMode=D.Drawing2D.InterpolationMode.HighQualityBicubic;
+        pair.PixelOffsetMode=D.Drawing2D.PixelOffsetMode.Half;
+        using var g=D.Graphics.FromImage(sheet);
+        g.InterpolationMode=D.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode=D.Drawing2D.PixelOffsetMode.Half;
+        try
+        {
+            highContrast=false;
+            for (int theme=0;theme<2;theme++)
+            {
+                dark=theme==0;
+                g.FillRectangle(dark ? D.Brushes.Black : D.Brushes.White,0,120*theme,384,120);
+                int column=0;
+                foreach (var (minutes,used) in new (int,double?)[] {
+                    (10080,18),(300,62),(10080,0),(10080,9),(10080,76),(10080,88),(10080,100),(10080,null) })
+                {
+                    p.Used=true;
+                    Paint(new Quota(minutes,used,null));
+                    using var image=icon.Icon!.ToBitmap();
+                    Check(image.GetPixel(0,0).A==0 && image.GetPixel(62,62).A==0 &&
+                        image.GetPixel(32,3).A>240,"U01 transparent corners and ring");
+                    if (used==18)
+                    {
+                        CheckSize(image,32);
+                        var arc=image.GetPixel(52,11);
+                        var track=image.GetPixel(11,11);
+                        Check(arc.B-arc.R>65 && track.B-track.R<30,"U01 clockwise arc");
+                    }
+                    foreach (var (size,y) in new[]{(32,8),(24,52),(16,90)})
+                        g.DrawImage(image,column*48+(48-size)/2,theme*120+y,size,size);
+                    column++;
+                }
+
+                pair.FillRectangle(dark ? D.Brushes.Black : D.Brushes.White,0,120*theme,384,120);
+                column=0;
+                foreach (var (outer,inner) in new (double?,double?)[] {
+                    (50,50),(18,62),(62,18),(0,0),(9,81),(88,77),(100,99),(null,50) })
+                {
+                    Paint(new Quota(10080,outer,null),new Quota(300,inner,null));
+                    using var image=icon.Icon!.ToBitmap();
+                    bool Colored(int x)
+                    {
+                        var color=image.GetPixel(x,32);
+                        return color.B-color.R>60;
+                    }
+                    if (outer==50)
+                    {
+                        CheckSize(image,26);
+                        Check(Colored(61) && Colored(55) && !Colored(58) && !Colored(2) && !Colored(9),
+                            "U01 two separate arcs");
+                    }
+                    if (outer==18) Check(!Colored(61) && Colored(55),"U01 five hours inside");
+                    if (outer==62) Check(Colored(61) && !Colored(55),"U01 week outside");
+                    foreach (var (size,y) in new[]{(32,8),(24,52),(16,90)})
+                        pair.DrawImage(image,column*48+(48-size)/2,theme*120+y,size,size);
+                    column++;
+                }
+            }
+            p.Used=false;
+            Paint(new Quota(10080,50,null));
+            using var remaining=icon.Icon!.ToBitmap();
+            p.Used=true;
+            Paint(new Quota(10080,50,null));
+            using var consumed=icon.Icon!.ToBitmap();
+            Check(remaining.GetPixel(3,32)==consumed.GetPixel(60,32) &&
+                remaining.GetPixel(3,32)!=consumed.GetPixel(3,32),"U01 50% direction and cache");
+            if (!string.IsNullOrEmpty(output))
+            {
+                sheet.Save(Path.Combine(output,"tray-rings.png"),D.Imaging.ImageFormat.Png);
+                dual.Save(Path.Combine(output,"tray-double.png"),D.Imaging.ImageFormat.Png);
+            }
+        }
+        finally
+        {
+            icon.Icon?.Dispose();
+            (dark,highContrast,p.Used)=saved;
+        }
+    }
+
     void CheckTray()
     {
-        if (Application.Current.Windows.Count != 1 || !weekIcon || !hoursIcon ||
-            !tray.Text.Contains("62%") || !hoursTray.Text.Contains("23%"))
-            throw new InvalidOperationException("Native tray quotas");
-        var weekImage = tray.Icon;
-        var hoursImage = hoursTray.Icon;
-        var output = Environment.GetEnvironmentVariable("CODEXRING_PREVIEW");
+        Check(Application.Current.Windows.Count==1 && ShowTray && tray.Icon!=null &&
+            tray.Text.Contains("62%") && tray.Text.Contains("23%"),"U01 single tray with both values");
+        var output=Environment.GetEnvironmentVariable("CODEXRING_PREVIEW");
+        CheckTrayRings(output);
+        p.Center=0;
+        Draw();
+        var weekCenter=tray.Icon;
+        Draw();
+        Check(weekCenter==tray.Icon,"U01 reuse unchanged tray icon");
+        p.Center=1;
+        Draw();
+        Check(weekCenter!=tray.Icon && tray.Text.Contains("62%") && tray.Text.Contains("23%"),
+            "U01 center selection updates the number");
+        p.Center=2;
+        p.Week=false;
+        Draw();
+        Check(ShowTray && !tray.Text.Contains("62%") && tray.Text.Contains("23%"),"U01 hours only");
+        p.Week=true;
+        p.Hours=false;
+        p.Used=true;
+        Draw();
+        Check(ShowTray && tray.Text.Contains("38%") && !tray.Text.Contains("77%"),"U01 week only");
+        p.Number=false;
+        Draw();
+        Check(ShowTray && tray.Text=="CodexRing" && Equals(tray.Tag,"icon"),"U02 static app icon");
+        p.Tray=false;
+        Draw();
+        Check(!ShowTray,"U01 hidden tray");
+        var saved=(week,hours,p.Center,p.Theme,p.Ring);
+        p.Center=0;
+        p.Theme=2;
+        SetTheme();
+        p.Ring=false;
+        ShowDebug();
+        void ClickToggle(string key)
+        {
+            var toggle=Descendants<System.Windows.Controls.Primitives.ToggleButton>(debugWindow!)
+                .Single(t=>System.Windows.Automation.AutomationProperties.GetAutomationId(t)==key);
+            Check(toggle.IsEnabled,"U01 disabled "+key);
+            toggle.IsChecked=toggle.IsChecked!=true;
+            toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        }
+        ClickToggle("debug.enable");
+        Check(debug && ShowTray && Selected.Length==2 && tray.Text.Contains(L("debug.badge")),
+            "U01 automatic dual preview");
+        var sliders=Descendants<Slider>(debugWindow!).ToArray();
+        sliders[0].Value=50;
+        sliders[1].Value=50;
+        Check(tray.Text.Split("50%").Length==3,"U01 preview sliders update both values");
         if (!string.IsNullOrEmpty(output))
         {
-            using var weekBitmap = weekImage!.ToBitmap();
-            using var hoursBitmap = hoursImage!.ToBitmap();
-            weekBitmap.Save(Path.Combine(output,"week.png"),System.Drawing.Imaging.ImageFormat.Png);
-            hoursBitmap.Save(Path.Combine(output,"hours.png"),System.Drawing.Imaging.ImageFormat.Png);
+            using var image=tray.Icon!.ToBitmap();
+            image.Save(Path.Combine(output,"tray-debug.png"),D.Imaging.ImageFormat.Png);
         }
-        p.Center = 0;
-        Draw();
-        if (tray.Icon != weekImage || hoursTray.Icon != hoursImage)
-            throw new InvalidOperationException("Ring center changed the tray");
-        p.Center = 2;
-        p.Week = false;
-        Draw();
-        if (weekIcon || !hoursIcon) throw new InvalidOperationException("5h only");
-        p.Week = true;
-        p.Hours = false;
-        p.Used = true;
-        Draw();
-        if (!weekIcon || hoursIcon || !tray.Text.Contains("38%")) throw new InvalidOperationException("Week only");
-        p.Tray = false;
-        p.Hours = true;
-        Draw();
-        if (weekIcon || hoursIcon) throw new InvalidOperationException("Tray disabled");
-        p.Hours = false;
-        var wasDebug = debug;
-        debug = false;
-        PreviewBoth(true);
-        Check(weekIcon && hoursIcon && Selected.Length==2 && hoursTray.Text.Contains(L("debug.badge")),
-            "U01 dual preview");
-        PreviewBoth(false);
-        Check(!debug && !weekIcon && !hoursIcon && Selected.Length==1 && !p.Tray && !p.Hours,"U01 restore preferences");
-        debug = wasDebug;
+        ClickToggle("debug.periods.week");
+        Check(Selected.Length==1 && Selected[0].Minutes==300 && tray.Text.Split("50%").Length==2 &&
+            p.Week && !p.Hours,"U01 preview only changes the active session");
+        ClickToggle("debug.enable");
+        Check(!debug && !ShowTray && Selected.Length==1 && !p.Tray && !p.Number && !p.Hours,
+            "U01 restore preferences");
+        p.Tray=p.Number=true;
+        ClickToggle("debug.enable");
+        Check(Selected.Length==2 && !p.Hours,"U01 reset both periods on each debug session");
+        sliders=Descendants<Slider>(debugWindow!).ToArray();
+        var previous=tray.Icon;
+        sliders[1].Value=61;
+        Check(previous!=tray.Icon && tray.Text.Contains("61%") && tray.Text.Contains("50%") &&
+            FocusRow?.Minutes==10080,"U01 debug inner arc without desktop ring");
+        p.Center=2;
+        sliders[1].Value=100;
+        Check(FocusRow?.Minutes==300 && tray.Text.Contains("100%"),"U01 automatic debug center");
+        debugWindow!.Close();
+        SetDebug(false);
+        (week,hours,p.Center,p.Theme,p.Ring)=saved;
+        SetTheme();
         status = "status.available";
         p.Hours = true;
         p.Tray = true;

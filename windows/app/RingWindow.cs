@@ -21,9 +21,9 @@ sealed partial class RingWindow : Window
     readonly CancellationTokenSource stop = new();
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly Forms.NotifyIcon tray = new();
+    readonly BitmapSource taskbarIcon;
     readonly RingSurface face = new() { Focusable = true };
     readonly ToolTip hover = new();
-    readonly Forms.NotifyIcon hoursTray = new();
     readonly bool smoke;
     bool nativeChecks;
     bool busy, debug, moving;
@@ -57,7 +57,19 @@ sealed partial class RingWindow : Window
     }
     Quota[] Slots => QuotaState.Slots(All,HasHours,Invalid,debug ? DateTimeOffset.MinValue : Now);
     Quota[] Live => Slots.Where(q => q.Used != null).ToArray();
-    Quota[] Selected => QuotaState.Visible(Slots,previewBoth || p.Week,previewBoth || p.Hours);
+    // Period changes during a debug session must not overwrite the user's preferences.
+    bool debugWeek, debugHours;
+    bool ShowWeek
+    {
+        get => debug ? debugWeek : p.Week;
+        set { if (debug) debugWeek=value; else p.Week=value; }
+    }
+    bool ShowHours
+    {
+        get => debug ? debugHours : p.Hours;
+        set { if (debug) debugHours=value; else p.Hours=value; }
+    }
+    Quota[] Selected => QuotaState.Visible(Slots,ShowWeek,ShowHours);
     Quota? FocusRow => QuotaState.Center(Selected,p.Center,p.Days,Now);
     string State => L(debug ? "status.debug" : network.Offline ? "status.offline" : Stale ? "status.stale" :
         busy ? "common.refreshing" : status != "status.available" ? status : Live.Length != 0 ? status :
@@ -149,7 +161,13 @@ sealed partial class RingWindow : Window
         smoke = test;
         p = test ? new() { Language = "zh-Hans" } : Preferences.Load();
         Translate();
-        Icon = new BitmapImage(new Uri("pack://application:,,,/icon.png"));
+        var artwork = new BitmapImage(new Uri("pack://application:,,,/icon.png"));
+        Icon = artwork;
+        // Match the 1.25x layer in assets/AppIcon.icon.json for taskbar windows.
+        int pad = artwork.PixelWidth/10;
+        taskbarIcon = new CroppedBitmap(artwork,new Int32Rect(pad,pad,
+            artwork.PixelWidth-2*pad,artwork.PixelHeight-2*pad));
+        taskbarIcon.Freeze();
         Title = "CodexRing";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -201,15 +219,17 @@ sealed partial class RingWindow : Window
         face.MouseLeave += (_, _) => { hover.IsOpen = false; ScheduleTuck(); };
         ToolTipService.SetInitialShowDelay(face, 350);
         ToolTipService.SetShowDuration(face, 30000);
-        foreach (var icon in new[] { tray, hoursTray })
-            icon.MouseClick += (_, e) => Dispatcher.BeginInvoke(() => {
-                if (e.Button == Forms.MouseButtons.Left) TogglePanel(null);
-                else if (e.Button == Forms.MouseButtons.Right) Menu();
-            });
+        tray.MouseClick += TrayMouseClick;
         iconExpiry.Tick += (_,_) => ReleaseTemporaryIcon();
         tracking.Tick += (_, _) => Position();
         timer.Tick += (_, _) => Tick();
         MouseEnter += (_, _) => { if (p.AutoHide && host==null && !p.Overlay) Position(); };
+    }
+
+    void TrayMouseClick(object? sender, Forms.MouseEventArgs e)
+    {
+        if (e.Button is Forms.MouseButtons.Left or Forms.MouseButtons.Right)
+            Dispatcher.BeginInvoke(() => TogglePanel(null));
     }
 
     void Start(bool open)
@@ -303,12 +323,9 @@ sealed partial class RingWindow : Window
         DismissCelebration();
         stop.Cancel();
         network.Dispose();
-        foreach (var icon in new[] { tray, hoursTray })
-        {
-            icon.Visible = false;
-            icon.Icon?.Dispose();
-            icon.Dispose();
-        }
+        tray.Visible = false;
+        tray.Icon?.Dispose();
+        tray.Dispose();
         Application.Current.Shutdown();
     }
 
@@ -352,8 +369,11 @@ sealed partial class RingWindow : Window
         identityRead = null;
         reminders.Reset();
         debug = value;
-        if (!debug) previewStartedDebug = previewBoth = false;
-        if (debug) DismissCelebration();
+        if (debug)
+        {
+            debugWeek=debugHours=true;
+            DismissCelebration();
+        }
         debugReset = Now.AddHours(1);
         if (!value)
         {

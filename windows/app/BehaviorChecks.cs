@@ -628,8 +628,8 @@ sealed partial class RingWindow
             !WriteStartup(true,exe,_=>throw new UnauthorizedAccessException(),()=>entry),"S03 unregister and denied register");
         var temporary = NotificationIcon();
         Draw();
-        Check(temporary!=tray && temporary!=hoursTray && NotificationIcon()==temporary &&
-            iconExpiry.IsEnabled && !tray.Visible && !hoursTray.Visible,"N06 overlapping temporary notifications");
+        Check(temporary!=tray && NotificationIcon()==temporary &&
+            iconExpiry.IsEnabled && !tray.Visible,"N06 overlapping temporary notifications");
         ReleaseTemporaryIcon();
         Check(!iconExpiry.IsEnabled && temporaryIcon==null,"N06 temporary cleanup");
         Check(Notifications(0,5)=="notificationsDisabled" && Notifications(1,5)=="notificationsReady" &&
