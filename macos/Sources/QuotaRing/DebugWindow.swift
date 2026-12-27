@@ -36,7 +36,7 @@ private struct RingDebugView:View {
             Form {
                 Section {
                     Toggle(L10n.string("debug.enable"),isOn:$model.debugState.isEnabled)
-                        .help(L10n.string("debug.enable.help"))
+                        .accessibilityHint(L10n.string("debug.enable.help"))
                 }
                 Section(L10n.string("debug.used.section")) {
                     percentageRow(L10n.string("debug.used.week"),value:$model.debugState.weekUsed)

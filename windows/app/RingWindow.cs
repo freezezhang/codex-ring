@@ -23,7 +23,6 @@ sealed partial class RingWindow : Window
     readonly Forms.NotifyIcon tray = new();
     readonly BitmapSource taskbarIcon;
     readonly RingSurface face = new() { Focusable = true };
-    readonly ToolTip hover = new();
     readonly bool smoke;
     bool nativeChecks;
     bool busy, debug, moving;
@@ -188,7 +187,6 @@ sealed partial class RingWindow : Window
                 p.Overlay || (down.Value - e.GetPosition(this)).Length < 4) return;
             down = null;
             moving = true;
-            hover.IsOpen = false;
             tuckTimer.Stop();
             try { DragMove(); Remember(); }
             finally { moving = false; Position(); }
@@ -199,7 +197,6 @@ sealed partial class RingWindow : Window
             face.Press?.Invoke();
         };
         face.Press = () => {
-            hover.IsOpen = false;
             if (overlayActive && usage!=null && p.Overlay) InvokeUsage();
             else TogglePanel(this);
         };
@@ -208,17 +205,10 @@ sealed partial class RingWindow : Window
         face.LostKeyboardFocus += (_,_) => ScheduleTuck();
         face.MenuOpen = () => menuOpen;
         face.CloseMenu = () => { if (activeMenu != null) activeMenu.IsOpen = false; };
-        face.ToolTip = hover;
-        face.ToolTipOpening += (_,e) => {
-            if (moving || menuOpen || panel != null) e.Handled = true;
-            else hover.Content = HoverText();
-        };
         face.RenderTransform = slide;
         Content = new Grid { ClipToBounds = true, Children = { face } };
         tuckTimer.Tick += (_, _) => { tuckTimer.Stop(); if (CanTuck) { Slide(true); Position(); } };
-        face.MouseLeave += (_, _) => { hover.IsOpen = false; ScheduleTuck(); };
-        ToolTipService.SetInitialShowDelay(face, 350);
-        ToolTipService.SetShowDuration(face, 30000);
+        face.MouseLeave += (_, _) => ScheduleTuck();
         tray.MouseClick += TrayMouseClick;
         iconExpiry.Tick += (_,_) => ReleaseTemporaryIcon();
         tracking.Tick += (_, _) => Position();
@@ -268,13 +258,7 @@ sealed partial class RingWindow : Window
             if (key=="menu.pin")
             {
                 System.Windows.Automation.AutomationProperties.SetItemStatus(item,L(check ? "menu.pin.locked" : "menu.pin.unlocked"));
-                if (!enabled)
-                {
-                    var tip=new ToolTip { Content=L("menu.pin.overlay") };
-                    ThemeTip(tip);
-                    item.ToolTip=tip;
-                    ToolTipService.SetShowOnDisabled(item,true);
-                }
+                if (!enabled) AutomationProperties.SetHelpText(item,L("menu.pin.overlay"));
             }
             item.Click += (_, _) => action();
             menu.Items.Add(item);
@@ -292,7 +276,6 @@ sealed partial class RingWindow : Window
     void Menu(bool atRing = false)
     {
         if (menuOpen) return;
-        hover.IsOpen = false;
         panel?.Close();
         var menu = activeMenu = MakeMenu();
         if (atRing)
@@ -396,7 +379,6 @@ sealed partial class RingWindow : Window
     void Tick()
     {
         UpdateDiagnostics();
-        if (hover.IsOpen) hover.Content = HoverText();
         if (face.IsKeyboardFocusWithin) AutomationProperties.SetName(face,RingDescription(Selected,FocusRow));
         if (Signature != presented) Present();
         if (!debug && !busy && !network.Offline && (quota.Due(Now) || Now >= next))

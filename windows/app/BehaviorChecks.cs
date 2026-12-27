@@ -404,8 +404,8 @@ sealed partial class RingWindow
                 p.Hours=hours;
                 p.Center=center;
                 Draw();
-                if (center==2) Check(FocusRow is {} focus && HoverText().Contains(L("ring.hover.center",Period(focus))),
-                    "U08 automatic center tooltip");
+                if (center==2) Check(FocusRow is {} focus && RingDescription(Slots,focus).Contains(L("a11y.ring.center",Period(focus))),
+                    "U08 automatic center description");
                 Check(Descendants<TextBlock>(face).Last().Text==prefix+(used ? "已用" : "剩余"),"U06 period caption");
             }
             p.Week=true;
@@ -427,7 +427,7 @@ sealed partial class RingWindow
             }
             string description = System.Windows.Automation.AutomationProperties.GetName(face);
             Check(description.Contains(L(used ? "a11y.clockwise" : "a11y.counterclockwise")) &&
-                description.Contains(Beijing(data.Cards[0])) && ToolTipService.GetInitialShowDelay(face)==350,"U08 description");
+                description.Contains(Beijing(data.Cards[0])) && face.ToolTip==null,"U08 description");
         }
         var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(face);
         Check(peer?.GetAutomationControlType()==System.Windows.Automation.Peers.AutomationControlType.Button &&
@@ -465,8 +465,8 @@ sealed partial class RingWindow
         {
             testTime=original;
             string hint=L("reset.countdown",Duration(end-Now));
-            Check(HoverText().Contains(hint) && RingDescription(Slots,FocusRow).Contains(hint),
-                "Always count down in ring tooltip and description");
+            Check(face.ToolTip==null && RingDescription(Slots,FocusRow).Contains(hint),
+                "Always count down in ring description");
             dismissed=default;
             TogglePanel(source);
             var expected = source==null ? L("reset.at",Beijing(end)) : L("reset.countdown",Duration(end-Now));
@@ -516,7 +516,7 @@ sealed partial class RingWindow
             var end = All[1].Reset;
             string FiveHourLabel() => L("reset.countdown",Duration(end!.Value-Now,!compact));
             var before = FiveHourLabel();
-            Check(HoverText().Contains(ResetText(All[1])),"D01 initial tooltip");
+            Check(RingDescription(Slots,FocusRow).Contains(ResetText(All[1])),"D01 initial description");
             var first = details!.Children[0];
             panel!.MaxHeight=210;
             panel.UpdateLayout();
@@ -530,7 +530,7 @@ sealed partial class RingWindow
             panel.UpdateLayout();
             Check(Math.Abs(offset-viewer.VerticalOffset)<1,"U10 retained scroll");
             Check(All[1].Reset == end && !Lines().Contains(before) && Lines().Contains(FiveHourLabel()) &&
-                HoverText().Contains(ResetText(All[1])) && first == details.Children[0],"D01/U10 +60s");
+                RingDescription(Slots,FocusRow).Contains(ResetText(All[1])) && first == details.Children[0],"D01/U10 +60s");
         }
         TogglePanel(this);
         Check(panel==null && clockUpdates.Count==0,"U04 same anchor closes");

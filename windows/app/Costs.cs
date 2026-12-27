@@ -125,7 +125,6 @@ sealed partial class RingWindow
         planRefresh=refresh;
         refresh.Background=Brushes.Transparent;
         refresh.Padding=new(3,0,3,0);
-        refresh.ToolTip = L("api.settings.plan.refresh");
         System.Windows.Automation.AutomationProperties.SetName(refresh,L("api.settings.plan.refresh"));
         var plan = new StackPanel { Orientation = Orientation.Horizontal };
         plan.Children.Add(planText = Text(DisplayedPlan + "  ",14,Soft));
@@ -213,9 +212,8 @@ sealed partial class RingWindow
     {
         var s = new StackPanel();
         var scope = PanelText(p.Project.Length == 0 ? "" : L("api.panel.project"),11.5,PanelSecondary);
-        scope.ToolTip = p.Project.Length == 0 ? L("api.panel.organization.help") : p.Project;
+        System.Windows.Automation.AutomationProperties.SetHelpText(scope,p.Project.Length == 0 ? L("api.panel.organization.help") : p.Project);
         var heading=Pair(PanelText("OpenAI API",15,PanelInk,true),scope);
-        heading.ToolTip=scope.ToolTip;
         s.Children.Add(heading);
         void Actions()
         {
@@ -248,16 +246,15 @@ sealed partial class RingWindow
         if (Budget != null)
         {
             var bar = Meter(Math.Clamp(p.Used ? ratio : 100-ratio,0,100),ratio,popover:true);
-            bar.ToolTip = L(p.Budget.HasValue ? "api.panel.total.manual.help" : "api.panel.total.estimated.help");
             System.Windows.Automation.AutomationProperties.SetName(bar,L("api.panel.progress.a11y"));
             System.Windows.Automation.AutomationProperties.SetHelpText(bar,L("settings.metric.used")+$" {ratio:0}%");
             s.Children.Add(bar);
         }
         var total=PanelText(Budget==null ? L("api.panel.noBudget") :
             L("api.panel.total",Budget.Value.ToString("$0.00",CultureInfo.InvariantCulture)),11.5,PanelSecondary);
-        if (Budget!=null) total.ToolTip=L(p.Budget.HasValue ? "api.panel.total.manual.help" : "api.panel.total.estimated.help");
+        if (Budget!=null) System.Windows.Automation.AutomationProperties.SetHelpText(total,L(p.Budget.HasValue ? "api.panel.total.manual.help" : "api.panel.total.estimated.help"));
         var period=PanelText(FormattableString.Invariant($"{billing.Start:yyyy.MM.dd} – {billing.End:yyyy.MM.dd}"),11,PanelSecondary);
-        period.ToolTip=L("api.panel.period.help",Beijing(costFetched));
+        System.Windows.Automation.AutomationProperties.SetHelpText(period,L("api.panel.period.help",Beijing(costFetched)));
         s.Children.Add(PanelRow(total,RightValue(period),8,10));
         return s;
     }

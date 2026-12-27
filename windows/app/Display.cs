@@ -75,23 +75,6 @@ sealed partial class RingWindow
         dark = p.Theme == 2 || p.Theme == 0 && Registry.GetValue(
             @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             "AppsUseLightTheme", 1) is 0;
-        ThemeTip(hover);
-    }
-
-    void ThemeTip(ToolTip tip)
-    {
-        if (dark && !Contrast)
-        {
-            tip.Background=Paper;
-            tip.Foreground=Ink;
-            tip.BorderBrush=Line;
-        }
-        else
-        {
-            tip.ClearValue(BackgroundProperty);
-            tip.ClearValue(ForegroundProperty);
-            tip.ClearValue(BorderBrushProperty);
-        }
     }
 
     TextBlock Text(string value, double size = 14, Brush? color = null, bool bold = false)
@@ -118,21 +101,12 @@ sealed partial class RingWindow
         tray.Visible = ShowTray && !smoke;
     }
 
+    readonly record struct TrayKey(int Count,int FirstMinutes,double? FirstUsed,double? LastUsed,
+        int? Center,bool Used,bool Dark,bool Contrast);
+
     void PaintTray(Forms.NotifyIcon target,Quota[] rows,Quota? center)
     {
-        string tip="CodexRing";
-        if (rows.Length>0)
-        {
-            if (debug) tip+=" · "+L("debug.badge");
-            foreach (var row in rows)
-            {
-                tip+="\n"+Period(row)+" · ";
-                tip+=row.Used==null ? SlotStatus(row) : Metric+" "+Percent(row)+"\n"+
-                    (row.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"));
-            }
-        }
-        target.Text=tip[..Math.Min(127,tip.Length)];
-        object key=rows.Length==0 ? "icon" : (rows.Length,rows[0].Minutes,rows[0].Used,
+        object key=rows.Length==0 ? "icon" : new TrayKey(rows.Length,rows[0].Minutes,rows[0].Used,
             rows[^1].Used,center?.Minutes,p.Used,dark,Contrast);
         if (key.Equals(target.Tag)) return;
         if (rows.Length==0)
@@ -226,16 +200,6 @@ sealed partial class RingWindow
         _ => ""
     };
 
-    string HoverText()
-    {
-        string text=(debug ? L("a11y.debugPrefix") : "") + (Invalid ? State :
-            string.Join("\n",Slots.Select(q=>L("hover.periodStatus",Period(q),q.Used==null ? SlotStatus(q) :
-                Metric+" "+Percent(q)+" · "+ResetText(q)))));
-        if (p.Center==2 && Selected.Length==2 && FocusRow is {} focus)
-            text+="\n"+L("ring.hover.center",Period(focus));
-        return text+OverlayHint;
-    }
-
     string RingDescription(Quota[] rows,Quota? center)
     {
         string Part(Quota q,string label) => L(label,Period(q),q.Used == null ? SlotStatus(q) :
@@ -316,7 +280,6 @@ sealed partial class RingWindow
         digits.TextAlignment = TextAlignment.Center;
         layout.Children.Add(stack);
         face.Children.Add(layout);
-        hover.Content = HoverText();
         UpdateTray(rows,center);
         System.Windows.Automation.AutomationProperties.SetName(face,RingDescription(rows,center));
         var help=overlayActive ? L("ring.help.overlay") : L("ring.help.quotaPanel")+" "+

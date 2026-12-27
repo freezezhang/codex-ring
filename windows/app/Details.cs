@@ -198,7 +198,6 @@ sealed partial class RingWindow
                 return;
             }
             marker.Visibility = Visibility.Visible;
-            marker.ToolTip = g.ToolTip;
             marker.Background = Contrast ? Ink : current.Elapsed*100 < used ? B("FF453A") : B("30D158");
             double x=(p.Used ? current.Elapsed : 1-current.Elapsed)*marks.ActualWidth;
             Canvas.SetLeft(marker,Math.Clamp(x-marker.Width/2,0,Math.Max(0,marks.ActualWidth-marker.Width)));
@@ -306,7 +305,7 @@ sealed partial class RingWindow
             var info = PanelText("",11.5,PanelSecondary);
             info.Margin=new(0,compact ? 8 : 10,0,0);
             info.TextWrapping = TextWrapping.Wrap;
-            info.ToolTip = L("pace.explanation",q.Minutes == 10080 && p.Days is >=4 and <=6 ?
+            var explanation = L("pace.explanation",q.Minutes == 10080 && p.Days is >=4 and <=6 ?
                 L("pace.basis.workDays",p.Days) : L("pace.basis.elapsed"));
             string quotaName=L("panel.bar.a11y",Period(q),Metric);
             AutomationProperties.SetName(meter,quotaName);
@@ -320,15 +319,15 @@ sealed partial class RingWindow
                 if (p.Ticks!=0 && (q.Minutes==300 || p.Days>0))
                     hints.Add(L(q.Minutes==300 ? "panel.ticks.fiveHours":"panel.ticks.week"));
                 if (pace!=null && Math.Abs(used-100*pace.Elapsed)>2) hints.Add(L("panel.ticks.pace"));
-                meter.ToolTip=hints.Count==0 ? quotaName : string.Join(L("punctuation.listSeparator"),hints)+L("punctuation.sentenceEnd");
+                var ticks=hints.Count==0 ? "" : " "+string.Join(L("punctuation.listSeparator"),hints)+L("punctuation.sentenceEnd");
                 var value=Metric+" "+Percent(q);
-                if (pace==null) { AutomationProperties.SetHelpText(meter,value); return; }
+                if (pace==null) { AutomationProperties.SetHelpText(meter,value+ticks); return; }
                 double delta = used - 100*pace.Elapsed;
                 var note = Math.Abs(delta) <= 2 ? L("pace.balanced") :
                     L(delta > 0 ? "pace.ahead" : "pace.behind",Math.Round(Math.Abs(delta),MidpointRounding.AwayFromZero));
                 info.Text = note + " · " + (pace.Exhaustion is {} due ? Forecast(due-Now) : L("pace.lastsUntilReset"));
-                AutomationProperties.SetHelpText(meter,L("panel.bar.value",value,info.Text));
-                AutomationProperties.SetName(info,L("panel.pace.a11y",info.Text,info.ToolTip));
+                AutomationProperties.SetHelpText(meter,L("panel.bar.value",value,info.Text)+ticks);
+                AutomationProperties.SetName(info,L("panel.pace.a11y",info.Text,explanation));
             }
             clockUpdates.Add(UpdateQuota);
         }
@@ -341,7 +340,7 @@ sealed partial class RingWindow
             {
                 var row = PanelText("",12,PanelSecondary);
                 row.Margin = new(compact ? 4 : 16,compact ? 5 : 8,0,0);
-                row.ToolTip = L("panel.card.help",Beijing(date));
+                AutomationProperties.SetHelpText(row,L("panel.card.help",Beijing(date)));
                 s.Children.Add(row);
                 clockUpdates.Add(() => {
                     var left = date-Now;

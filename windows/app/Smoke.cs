@@ -8,6 +8,7 @@ using System.Threading;
 using System.Net;
 using System.Net.Http;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -93,7 +94,7 @@ sealed partial class RingWindow
                 SavePreview((FrameworkElement)settings!.Content,"settings"+page);
                 if (page==2 && dark && !Contrast)
                 {
-                    var neutrals=new[]{Back,Paper,Line,Tint,Soft,Ink,PanelSurface,PanelInk,PanelSecondary,RingFill,hover.Background};
+                    var neutrals=new[]{Back,Paper,Line,Tint,Soft,Ink,PanelSurface,PanelInk,PanelSecondary,RingFill};
                     Check(neutrals.All(b=>b is SolidColorBrush brush && brush.Color.R==brush.Color.G &&
                         brush.Color.G==brush.Color.B && brush.Color.A==255),"Neutral dark palette");
                     Check(new[]{PanelSurface,RingFill,settings.Background}.All(b=>b.ToString()==Back.ToString()) &&
@@ -272,7 +273,7 @@ sealed partial class RingWindow
         var savedPlan = identity;
         identity = identity with { Plan = "" };
         Check(!Descendants<TextBlock>(CostCard()).Any(t=>t.Text.Contains('%')) &&
-            ((Grid)CostCard().Children[0]).Children.OfType<TextBlock>().Last().ToolTip?.ToString() == "proj_fixture","B09 project no budget");
+            AutomationProperties.GetHelpText(((Grid)CostCard().Children[0]).Children.OfType<TextBlock>().Last()) == "proj_fixture","B09 project no budget");
         identity = savedPlan;
         costStatus="api.error.permission";
         Check(Descendants<Button>(CostCard()).Count()==2,"B09 recovery actions");
@@ -350,15 +351,16 @@ sealed partial class RingWindow
             "", "", 0, []);
         Apply();
         if (FocusRow != null || Selected.Length != 2 || !ShowTray ||
-            !tray.Text.Contains("62%") || tray.Text.Count(c=>c=='%')!=1 || !tray.Text.Contains(L("reset.waiting")))
+            tray.Text.Length!=0 || tray.Tag is not TrayKey { Count:2, FirstUsed:38, LastUsed:null, Center:null } ||
+            !RingDescription(Selected,FocusRow).Contains(L("reset.waiting")))
             throw new InvalidOperationException("Expired 5-hour center was replaced");
         SavePreview(face,"expired-center");
         received = Now.AddSeconds(-301);
         Present();
-        if (Live.Length != 0 || tray.Text.Contains('%') || State != L("status.stale"))
+        if (Live.Length != 0 || tray.Text.Length!=0 || tray.Tag is not TrayKey { FirstUsed:null, LastUsed:null } || State != L("status.stale"))
             throw new InvalidOperationException("Old quota is visible");
         SetOffline(true);
-        if (State != L("status.offline") || !HasHours || tray.Text.Contains('%'))
+        if (State != L("status.offline") || !HasHours || tray.Text.Length!=0 || tray.Tag is not TrayKey { FirstUsed:null, LastUsed:null })
             throw new InvalidOperationException("Offline presentation");
         SetOffline(false);
         data = original;
@@ -366,7 +368,7 @@ sealed partial class RingWindow
         status = "status.available";
         p.Number = false;
         Draw();
-        if (!ShowTray || tray.Text != "CodexRing") throw new InvalidOperationException("Hidden tray numbers");
+        if (!ShowTray || tray.Text.Length!=0 || !Equals(tray.Tag,"icon")) throw new InvalidOperationException("Hidden tray numbers");
         p.Number = true;
         p.Center = originalCenter;
         p.Hours = originalHours;
@@ -450,7 +452,7 @@ sealed partial class RingWindow
                 identity = identity with { Email="this.is.a.very.long.email.address@example.com" };
                 UpdatePanel();
                 panel.UpdateLayout();
-                var abbreviated=Descendants<TextBlock>(accountHeader!).Single(t=>t.ToolTip as string==identity.Email);
+                var abbreviated=Descendants<TextBlock>(accountHeader!).Single(t=>AutomationProperties.GetName(t)==L("panel.account.a11y",identity.Email));
                 Check(abbreviated.Text.Contains('…') && abbreviated.Text.EndsWith(".com"),"Popover long account");
                 SavePreview((FrameworkElement)panel.Content,"week-long",2);
                 var language=p.Language;
@@ -594,7 +596,7 @@ sealed partial class RingWindow
     void CheckTray()
     {
         Check(Application.Current.Windows.Count==1 && ShowTray && tray.Icon!=null &&
-            tray.Text.Contains("62%") && tray.Text.Contains("23%"),"U01 single tray with both values");
+            tray.Text.Length==0 && tray.Tag is TrayKey { Count:2, FirstUsed:38, LastUsed:77, Used:false },"U01 single tray with both values");
         var output=Environment.GetEnvironmentVariable("CODEXRING_PREVIEW");
         CheckTrayRings(output);
         p.Center=0;
@@ -604,20 +606,20 @@ sealed partial class RingWindow
         Check(weekCenter==tray.Icon,"U01 reuse unchanged tray icon");
         p.Center=1;
         Draw();
-        Check(weekCenter!=tray.Icon && tray.Text.Contains("62%") && tray.Text.Contains("23%"),
+        Check(weekCenter!=tray.Icon && tray.Text.Length==0 && tray.Tag is TrayKey { Center:300, FirstUsed:38, LastUsed:77 },
             "U01 center selection updates the number");
         p.Center=2;
         p.Week=false;
         Draw();
-        Check(ShowTray && !tray.Text.Contains("62%") && tray.Text.Contains("23%"),"U01 hours only");
+        Check(ShowTray && tray.Text.Length==0 && tray.Tag is TrayKey { Count:1, FirstMinutes:300, FirstUsed:77 },"U01 hours only");
         p.Week=true;
         p.Hours=false;
         p.Used=true;
         Draw();
-        Check(ShowTray && tray.Text.Contains("38%") && !tray.Text.Contains("77%"),"U01 week only");
+        Check(ShowTray && tray.Text.Length==0 && tray.Tag is TrayKey { Count:1, FirstMinutes:10080, FirstUsed:38, Used:true },"U01 week only");
         p.Number=false;
         Draw();
-        Check(ShowTray && tray.Text=="CodexRing" && Equals(tray.Tag,"icon"),"U02 static app icon");
+        Check(ShowTray && tray.Text.Length==0 && Equals(tray.Tag,"icon"),"U02 static app icon");
         p.Tray=false;
         Draw();
         Check(!ShowTray,"U01 hidden tray");
@@ -636,19 +638,19 @@ sealed partial class RingWindow
             toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         }
         ClickToggle("debug.enable");
-        Check(debug && ShowTray && Selected.Length==2 && tray.Text.Contains(L("debug.badge")),
+        Check(debug && ShowTray && Selected.Length==2 && tray.Text.Length==0 && tray.Tag is TrayKey { Count:2 },
             "U01 automatic dual preview");
         var sliders=Descendants<Slider>(debugWindow!).ToArray();
         sliders[0].Value=50;
         sliders[1].Value=50;
-        Check(tray.Text.Split("50%").Length==3,"U01 preview sliders update both values");
+        Check(tray.Tag is TrayKey { Count:2, FirstUsed:50, LastUsed:50 },"U01 preview sliders update both values");
         if (!string.IsNullOrEmpty(output))
         {
             using var image=tray.Icon!.ToBitmap();
             image.Save(Path.Combine(output,"tray-debug.png"),D.Imaging.ImageFormat.Png);
         }
         ClickToggle("debug.periods.week");
-        Check(Selected.Length==1 && Selected[0].Minutes==300 && tray.Text.Split("50%").Length==2 &&
+        Check(Selected.Length==1 && Selected[0].Minutes==300 && tray.Tag is TrayKey { Count:1, FirstMinutes:300, FirstUsed:50 } &&
             p.Week && !p.Hours,"U01 preview only changes the active session");
         ClickToggle("debug.enable");
         Check(!debug && !ShowTray && Selected.Length==1 && !p.Tray && !p.Number && !p.Hours,
@@ -659,11 +661,11 @@ sealed partial class RingWindow
         sliders=Descendants<Slider>(debugWindow!).ToArray();
         var previous=tray.Icon;
         sliders[1].Value=61;
-        Check(previous!=tray.Icon && tray.Text.Contains("61%") && tray.Text.Contains("50%") &&
+        Check(previous!=tray.Icon && tray.Tag is TrayKey { FirstUsed:50, LastUsed:61 } &&
             FocusRow?.Minutes==10080,"U01 debug inner arc without desktop ring");
         p.Center=2;
         sliders[1].Value=100;
-        Check(FocusRow?.Minutes==300 && tray.Text.Contains("100%"),"U01 automatic debug center");
+        Check(FocusRow?.Minutes==300 && tray.Tag is TrayKey { Center:300, LastUsed:100 },"U01 automatic debug center");
         debugWindow!.Close();
         SetDebug(false);
         (week,hours,p.Center,p.Theme,p.Ring)=saved;
@@ -710,8 +712,8 @@ sealed partial class RingWindow
                     menu.UpdateLayout();
                     var pin=(MenuItem)menu.Items[1];
                     Check(pin.IsChecked==night && pin.IsEnabled==!night,"U09 pin in overlay and manual modes");
-                    Check(night ? ToolTipService.GetShowOnDisabled(pin) && pin.ToolTip is ToolTip hint &&
-                        hint.Content.ToString()==L("menu.pin.overlay") : pin.ToolTip==null,"U09 overlay pin explanation");
+                    Check(pin.ToolTip==null && (!night || AutomationProperties.GetHelpText(pin)==L("menu.pin.overlay")),
+                        "U09 overlay pin explanation");
                     Check(menu.Items.OfType<MenuItem>().All(i=>i.Icon is System.Windows.Shapes.Path { Data: not null }),
                         "U09 all ring actions have icons");
                     Check(Contrast || menu.Template==MenuFrame && pin.Template==MenuRow &&
@@ -730,6 +732,8 @@ sealed partial class RingWindow
 
     static void SavePreview(FrameworkElement content,string name,int scale=1)
     {
+        Check(content.ToolTip==null && Descendants<FrameworkElement>(content).All(t=>t.ToolTip==null),
+            "Unexpected tooltip in "+name);
         var output = Environment.GetEnvironmentVariable("CODEXRING_PREVIEW");
         if (string.IsNullOrEmpty(output)) return;
         content.Measure(new Size(900,900));

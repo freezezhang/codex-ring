@@ -17,47 +17,23 @@ final class RingView:NSView {
     }
     var constrainDragOrigin:((NSPoint)->NSPoint)?
     private var tracking:NSTrackingArea?
-    var hoverText:(Date)->String = { _ in "" } {
-        didSet {
-            if hoverTip?.isVisible == true,let window { hoverTip?.show(text:hoverDetails,beside:window) }
-        }
-    }
-    var hoverDetails:String { hoverText(Date()) }
-    private var hoverTip:RingHoverTip?
-    private var hoverWork:DispatchWorkItem?
-    func dismissHover() { hoverWork?.cancel();hoverWork=nil;hoverTip?.hide() }
-    override func viewWillMove(toWindow newWindow:NSWindow?) { dismissHover();super.viewWillMove(toWindow:newWindow) }
     override init(frame:NSRect) { super.init(frame:frame);setAccessibilityElement(true);setAccessibilityRole(.button) }
     required init?(coder:NSCoder) { fatalError("init(coder:) is not used") }
     override func acceptsFirstMouse(for event:NSEvent?)->Bool { true }
     override func accessibilityPerformPress()->Bool {
         guard let onClick else { return false }
-        dismissHover()
         onClick()
         return true
     }
-    override func accessibilityPerformShowMenu()->Bool { dismissHover();onMenu?(nil);return true }
+    override func accessibilityPerformShowMenu()->Bool { onMenu?(nil);return true }
     override func updateTrackingAreas() {
         super.updateTrackingAreas();if let tracking { removeTrackingArea(tracking) }
         let area=NSTrackingArea(rect:bounds,options:[.mouseEnteredAndExited,.activeAlways,.inVisibleRect],owner:self);addTrackingArea(area);tracking=area
     }
-    override func mouseEntered(with event:NSEvent) {
-        onEnter?();dismissHover()
-        scheduleHover(after:0.35)
-    }
-    private func scheduleHover(after delay:TimeInterval) {
-        let work=DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            guard let window=self.window,window.isVisible,window.isOnActiveSpace else { self.dismissHover();return }
-            if self.hoverTip == nil { self.hoverTip=RingHoverTip() }
-            self.hoverTip?.show(text:self.hoverDetails,beside:window)
-            if self.hoverTip?.isVisible == true { self.scheduleHover(after:1) }
-        }
-        hoverWork=work;DispatchQueue.main.asyncAfter(deadline:.now()+delay,execute:work)
-    }
-    override func mouseExited(with event:NSEvent) { dismissHover();onExit?() }
+    override func mouseEntered(with event:NSEvent) { onEnter?() }
+    override func mouseExited(with event:NSEvent) { onExit?() }
     override func mouseDown(with event:NSEvent) {
-        dismissHover();contextClick=event.modifierFlags.contains(.control)
+        contextClick=event.modifierFlags.contains(.control)
         if contextClick { onMenu?(event);return }
         onDragStart?();dragPoint=NSEvent.mouseLocation;dragOrigin=window?.frame.origin ?? .zero;dragged=false
     }
@@ -71,7 +47,7 @@ final class RingView:NSView {
         if contextClick { contextClick=false;return }
         onDragEnd?();if !dragged { onClick?() }
     }
-    override func rightMouseDown(with event:NSEvent) { dismissHover();onMenu?(event) }
+    override func rightMouseDown(with event:NSEvent) { onMenu?(event) }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance();needsDisplay=true }
     override func draw(_ dirtyRect:NSRect) {
         let style:RingDrawingStyle = effectiveAppearance.bestMatch(from:[.darkAqua,.aqua]) == .darkAqua ? .dark:.light

@@ -276,14 +276,14 @@ struct OpenAIUsageSettings:View {
         Group {
           Section {
             Toggle(L10n.string("api.settings.show"),isOn:Binding(get:{controller.configuration.enabled},set:{controller.setEnabled($0)}))
-                .help(L10n.string("api.settings.show.help"))
+                .accessibilityHint(L10n.string("api.settings.show.help"))
           }
             if controller.configuration.enabled {
               Section(L10n.string("api.settings.connection")) {
                 SecureField(L10n.string("api.settings.key"),text:$draft.key,prompt:Text(L10n.string("api.settings.key.prompt")))
-                    .help(L10n.string("api.settings.key.help"))
+                    .accessibilityHint(L10n.string("api.settings.key.help"))
                 TextField(L10n.string("api.settings.project"),text:$draft.project,prompt:Text(L10n.string("api.settings.project.prompt")))
-                    .help(L10n.string("api.settings.project.help"))
+                    .accessibilityHint(L10n.string("api.settings.project.help"))
                 HStack {
                     Text(L10n.string("api.settings.status"));Spacer()
                     if controller.keychainBusy { ProgressView().controlSize(.small) }
@@ -294,15 +294,15 @@ struct OpenAIUsageSettings:View {
               Section(L10n.string("api.settings.cycle")) {
                 Picker(L10n.string("api.settings.startDay"),selection:$draft.startDay) {
                     ForEach(1...31,id:\.self) { Text(L10n.format("api.settings.startDay.option",$0)).tag($0) }
-                }.id("api-cycle-day."+L10n.language.code).help(L10n.string("api.settings.startDay.help"))
+                }.id("api-cycle-day."+L10n.language.code).accessibilityHint(L10n.string("api.settings.startDay.help"))
                 HStack {
                     Text(L10n.string("api.settings.plan"));Spacer()
                     Text(controller.planTitle).foregroundStyle(.secondary)
                     Button { controller.refreshAccountPlan() } label: { Image(systemName:"arrow.clockwise") }
-                        .buttonStyle(.borderless).disabled(controller.planRefreshing).help(L10n.string("api.settings.plan.refresh"))
+                        .buttonStyle(.borderless).disabled(controller.planRefreshing).accessibilityHint(L10n.string("api.settings.plan.refresh"))
                 }
                 TextField(L10n.string("api.settings.budget"),text:$draft.budget,prompt:Text(controller.automaticAmountPrompt))
-                    .help(L10n.string("api.settings.budget.help"))
+                    .accessibilityHint(L10n.string("api.settings.budget.help"))
               }
               Section {
                 HStack {
@@ -344,7 +344,7 @@ struct OpenAIUsagePanel:View {
                     if controller.refreshing,controller.snapshot?.isCurrent(at:now) == true {
                         ProgressView().controlSize(.small)
                     }
-                }.help(projectID.isEmpty ? L10n.string("api.panel.organization.help"):projectID)
+                }.accessibilityHint(projectID.isEmpty ? L10n.string("api.panel.organization.help"):projectID)
                 if let data=controller.snapshot,data.isCurrent(at:now) {
                     details(data)
                 } else {
@@ -384,12 +384,12 @@ struct OpenAIUsagePanel:View {
                 if let budget=data.budget {
                     Text(L10n.format("api.panel.total",OpenAIUsageSnapshot.money(budget)))
                         .lineLimit(1).minimumScaleFactor(0.8)
-                        .help(data.manualBudget ? L10n.string("api.panel.total.manual.help"):L10n.string("api.panel.total.estimated.help"))
+                        .accessibilityHint(data.manualBudget ? L10n.string("api.panel.total.manual.help"):L10n.string("api.panel.total.estimated.help"))
                 } else { Text(data.budgetNotice ?? L10n.string("api.panel.noBudget")) }
                 Spacer(minLength:0)
                 Text(periodText(data)).font(.system(size:10))
                     .lineLimit(1).fixedSize(horizontal:true,vertical:false)
-                    .help(L10n.format("api.panel.period.help",QuotaDateText.string(data.fetchedAt)))
+                    .accessibilityHint(L10n.format("api.panel.period.help",QuotaDateText.string(data.fetchedAt)))
             }.font(.system(size:11)).foregroundStyle(.secondary).monospacedDigit()
         }
     }

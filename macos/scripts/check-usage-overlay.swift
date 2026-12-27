@@ -98,8 +98,8 @@ final class OverlayCheck:NSObject,NSApplicationDelegate {
             }
             guard let view=window.contentView?.subviews.first?.subviews.first as? RingView,
                   !view.coversNativeUsage,
-                  !view.hoverDetails.contains(L10n.string("overlay.controlMissing")) else {
-                finish("fallback still forwards clicks or changes normal hover",false);return false
+                  view.toolTip == nil else {
+                finish("fallback still forwards clicks or has a tooltip",false);return false
             }
             return true
         }
@@ -154,14 +154,14 @@ final class OverlayCheck:NSObject,NSApplicationDelegate {
         let event=NSEvent.enterExitEvent(with:.mouseEntered,location:.zero,modifierFlags:[],timestamp:0,windowNumber:window.windowNumber,context:nil,eventNumber:0,trackingNumber:0,userData:nil)!
         view.mouseEntered(with:event)
         after(0.6) { [self] in
-            guard NSApp.windows.contains(where:{$0.title == L10n.string("hover.windowTitle") && $0.isVisible}),pressCount == 0 else { finish("hover missing or unexpectedly clicked",false);return }
-            print("PASS hover shows own tip without clicking native control")
+            guard view.toolTip == nil,!NSApp.windows.contains(where:{$0.title == L10n.string("hover.windowTitle") && $0.isVisible}),pressCount == 0 else { finish("hover showed a tooltip or unexpectedly clicked",false);return }
+            print("PASS hover shows no tip and leaves native control untouched")
             _=view.accessibilityPerformPress()
             after(0.7) { [self] in
                 guard pressCount == 1,!NSApp.windows.contains(where:{$0.title == L10n.string("hover.windowTitle") && $0.isVisible}) else { finish("click was not forwarded once or hover stayed visible",false);return }
                 let saved=PreferencesStore(defaults:UserDefaults(suiteName:suite)!).load()
                 guard saved.codexAnchor == preferences.codexAnchor else { finish("click modified normal follow position",false);return }
-                print("PASS click forwarded once; hover dismissed; normal anchor preserved")
+                print("PASS click forwarded once; no tooltip; normal anchor preserved")
                 testContextMenus(view,completion)
             }
         }

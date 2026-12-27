@@ -57,7 +57,6 @@ sealed partial class RingWindow
 
     static void FitEmail(TextBlock label,string email)
     {
-        label.ToolTip = email;
         label.TextAlignment = TextAlignment.Right;
         label.SizeChanged += (_,_) => {
             if (label.ActualWidth<=0) return;
@@ -160,7 +159,6 @@ sealed partial class RingWindow
             b.Padding=new(0);
             b.Foreground=PanelSecondary;
             b.Background=Brushes.Transparent;
-            b.ToolTip=L(name);
             b.Margin=new(12,0,0,0);
             b.MouseEnter += (_,_) => {
                 b.Opacity=1;

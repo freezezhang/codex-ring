@@ -49,7 +49,6 @@ sealed partial class RingWindow
         });
         logo.Background=Brushes.Transparent;
         logo.Padding=new(0);
-        logo.ToolTip=L("about.icon.a11y");
         AutomationProperties.SetName(logo,L("about.icon.a11y"));
         AutomationProperties.SetAutomationId(logo,"about.icon");
         identityRow.Children.Add(logo);
@@ -74,7 +73,6 @@ sealed partial class RingWindow
         home.Background=Brushes.Transparent;
         home.Padding=new(0);
         home.MinHeight=39;
-        home.ToolTip=L("about.projectHome.help");
         AutomationProperties.SetName(home,L("about.projectHome")+" "+repository);
         AutomationProperties.SetAutomationId(home,"about.projectHome");
         AutomationProperties.SetHelpText(home,L("about.projectHome.help"));

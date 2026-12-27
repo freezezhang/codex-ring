@@ -11,9 +11,10 @@ final class RingMenuIconTests:XCTestCase {
             let item=RingApplication.ringMenuItem(for:entry,canRefresh:true,canToggleLock:true)
             XCTAssertNotNil(item.image,"Missing icon for \(entry)")
             XCTAssertNotNil(item.action)
+            XCTAssertNil(item.toolTip)
         }
         let pinned=RingApplication.ringMenuItem(for:.positionLock(locked:true),canRefresh:true,canToggleLock:false)
         XCTAssertFalse(pinned.isEnabled)
-        XCTAssertNotNil(pinned.toolTip)
+        XCTAssertNil(pinned.toolTip)
     }
 }

@@ -239,7 +239,6 @@ private struct RingSettingsView:View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(L10n.string("about.projectHome.help"))
-            .help(L10n.string("about.projectHome.help"))
         }
     }
     private var languageSection:some View {
@@ -248,7 +247,7 @@ private struct RingSettingsView:View {
                 Text(L10n.string("settings.language.system")).tag(Optional<String>.none)
                 ForEach(AppLanguage.supported) { language in Text(language.displayName).tag(Optional(language.code)) }
             }.pickerStyle(.menu).id("interface-language."+L10n.language.code)
-                .help(L10n.string("settings.language.help"))
+                .accessibilityHint(L10n.string("settings.language.help"))
         }
     }
     private var appearanceSection:some View {
@@ -256,11 +255,11 @@ private struct RingSettingsView:View {
             Toggle(L10n.string("settings.ring.show"),isOn:Binding(
                 get:{ !model.preferences.ringHidden },
                 set:{ model.preferences.ringHidden = !$0 }
-            )).help(L10n.string("settings.ring.show.help"))
+            )).accessibilityHint(L10n.string("settings.ring.show.help"))
             Toggle(L10n.string("settings.menuBar.visibility"),isOn:$model.preferences.showMenuBar)
-                .help(L10n.string("settings.menuBar.visibility.help"))
+                .accessibilityHint(L10n.string("settings.menuBar.visibility.help"))
             Toggle(L10n.string("settings.menuBar.toggle"),isOn:$model.preferences.showMenuBarQuota)
-                .help(L10n.string("settings.menuBar.help"))
+                .accessibilityHint(L10n.string("settings.menuBar.help"))
             Picker(L10n.string("settings.metric.picker"),selection:$model.preferences.metric) {
                 Text(L10n.string("settings.metric.remaining")).tag(DisplayMetric.remaining)
                 Text(L10n.string("settings.metric.used")).tag(DisplayMetric.used)
@@ -274,15 +273,15 @@ private struct RingSettingsView:View {
     private var quotaPanelSection:some View {
         Section(L10n.string("settings.panel.section")) {
             Toggle(L10n.string("settings.panel.pace"),isOn:$model.preferences.quotaPanel.showPace)
-                .help(L10n.string("settings.panel.pace.help"))
+                .accessibilityHint(L10n.string("settings.panel.pace.help"))
             Picker(L10n.string("settings.panel.workDays"),selection:$model.preferences.quotaPanel.weeklySchedule) {
                 ForEach(WeeklyPaceSchedule.allCases,id:\.rawValue) { Text($0.title).tag($0) }
             }.pickerStyle(.menu).id("workdays."+L10n.language.code)
-                .help(L10n.string("settings.panel.workDays.help"))
+                .accessibilityHint(L10n.string("settings.panel.workDays.help"))
             Picker(L10n.string("settings.panel.ticks"),selection:$model.preferences.quotaPanel.tickStyle) {
                 ForEach(QuotaTickStyle.allCases,id:\.rawValue) { Text($0.title).tag($0) }
             }.pickerStyle(.menu).id("tick-style."+L10n.language.code)
-                .help(L10n.string("settings.panel.ticks.help"))
+                .accessibilityHint(L10n.string("settings.panel.ticks.help"))
         }
     }
     private var ringSection:some View {
@@ -295,20 +294,20 @@ private struct RingSettingsView:View {
             }.pickerStyle(.menu).id("ring-size."+L10n.language.code)
                 .accessibilityHint(L10n.string("settings.ring.size.hint"))
             Toggle(L10n.string("settings.ring.autoHide"),isOn:$model.preferences.autoHide)
-                .help(L10n.string("settings.ring.autoHide.help"))
+                .accessibilityHint(L10n.string("settings.ring.autoHide.help"))
             Toggle(L10n.string("settings.ring.animations"),isOn:$model.preferences.animations)
             Toggle(L10n.string("settings.ring.follow"),isOn:$model.preferences.followCodex)
                 .disabled(model.preferences.overlayCodexUsage)
-                .help(L10n.string("settings.ring.follow.help"))
+                .accessibilityHint(L10n.string("settings.ring.follow.help"))
             Toggle(L10n.string("settings.ring.hideWithoutCodex"),isOn:$model.preferences.hideRingWithoutCodex)
                 .disabled(!model.preferences.followCodex && !model.preferences.overlayCodexUsage)
                 .padding(.leading,16)
             VStack(alignment:.leading,spacing:0) {
                 Toggle(L10n.string("settings.ring.overlay"),isOn:$model.preferences.overlayCodexUsage)
-                    .help(L10n.string("settings.ring.overlay.help"))
+                    .accessibilityHint(L10n.string("settings.ring.overlay.help"))
                 valueRow(L10n.string("settings.ring.overlay.permission"),
                          value:model.overlayAccessibilityGranted ? L10n.string("permission.granted"):L10n.string("permission.denied"))
-                    .help(model.overlayAuthorizationNotice ?? L10n.string("settings.ring.overlay.permission.help"))
+                    .accessibilityHint(model.overlayAuthorizationNotice ?? L10n.string("settings.ring.overlay.permission.help"))
                     .padding(.leading,16)
                     .padding(.top,12)
                 if let notice=model.overlayAuthorizationNotice {
@@ -320,7 +319,7 @@ private struct RingSettingsView:View {
                     .padding(.leading,16).padding(.top,8)
                 if !model.overlayStatus.isEmpty {
                     valueRow(L10n.string("settings.ring.overlay.status"),value:L10n.string("settings.ring.overlay.unavailable"),warning:true)
-                        .help(model.overlayStatus)
+                        .accessibilityHint(model.overlayStatus)
                         .padding(.leading,16).padding(.top,8)
                 }
             }
@@ -343,7 +342,7 @@ private struct RingSettingsView:View {
                 Text(QuotaPeriod.fiveHours.shortName).tag(QuotaPeriod.fiveHours.rawValue)
                 Text(L10n.string("settings.ring.center.lower")).tag("auto")
             }.pickerStyle(.segmented).id("center-number."+L10n.language.code)
-                .help(L10n.string("settings.ring.center.help"))
+                .accessibilityHint(L10n.string("settings.ring.center.help"))
         } else {
             valueRow(L10n.string("settings.ring.center"),value:L10n.format("settings.ring.center.automatic",model.composition.centerPeriod.quotaName))
         }
@@ -352,9 +351,9 @@ private struct RingSettingsView:View {
         Section(L10n.string("settings.alerts.section")) {
             VStack(alignment:.leading,spacing:0) {
                 Toggle(L10n.string("settings.alerts.toggle"),isOn:$model.preferences.alerts.enabled)
-                    .help(L10n.string("settings.alerts.toggle.help"))
+                    .accessibilityHint(L10n.string("settings.alerts.toggle.help"))
                 valueRow(L10n.string("settings.alerts.permission"),value:model.notificationStatus)
-                    .help(L10n.string("settings.alerts.permission.help"))
+                    .accessibilityHint(L10n.string("settings.alerts.permission.help"))
                     .padding(.leading,16).padding(.top,12)
                 Button(L10n.string("settings.alerts.notificationSettings")) { model.onNotificationSettings?() }
                     .padding(.leading,16).padding(.top,8)
@@ -379,7 +378,7 @@ private struct RingSettingsView:View {
                 }
             }
             Toggle(L10n.string("settings.alerts.confetti"),isOn:$model.preferences.resetConfetti)
-                .help(L10n.string("settings.alerts.confetti.help"))
+                .accessibilityHint(L10n.string("settings.alerts.confetti.help"))
             if model.preferences.resetConfetti {
                 Button(L10n.string("settings.alerts.confetti.preview")) { model.onPreviewConfetti?() }
                     .padding(.leading,16)
@@ -391,7 +390,7 @@ private struct RingSettingsView:View {
             VStack(alignment:.leading,spacing:0) {
                 Toggle(L10n.string("settings.startup.launchAtLogin"),isOn:Binding(get:{model.launchAtLogin},set:{model.onLoginChange?($0)}))
                 valueRow(L10n.string("settings.startup.status"),value:model.loginError == nil ? model.loginStatus:L10n.string("settings.startup.failed"))
-                    .help(model.loginError.map { L10n.format("settings.startup.failed.detail",$0) } ?? L10n.string("settings.startup.status.help"))
+                    .accessibilityHint(model.loginError.map { L10n.format("settings.startup.failed.detail",$0) } ?? L10n.string("settings.startup.status.help"))
                     .padding(.leading,16).padding(.top,12)
                 Button(L10n.string("settings.startup.loginItems")) { model.onLoginSettings?() }
                     .padding(.leading,16).padding(.top,8)

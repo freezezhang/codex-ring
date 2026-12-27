@@ -103,7 +103,6 @@ final class QuotaMenuBar:NSObject {
             button.font=NSFont.monospacedDigitSystemFont(ofSize:13,weight:.medium)
             button.image=menuIcon
             button.imagePosition=showQuota ? .imageLeft : .imageOnly
-            button.toolTip=label
             button.setAccessibilityLabel(label)
         }
         scheduleFit()
@@ -275,13 +274,13 @@ private struct QuotaMenuView:View {
                 model.apiUsage.refreshAccountPlan();refresh()
             } label: {
                 Image(systemName:"arrow.clockwise").frame(width:28,height:28)
-            }.help(L10n.string("panel.refresh")).accessibilityLabel(L10n.string("panel.refresh")).disabled(model.isRefreshing)
+            }.accessibilityLabel(L10n.string("panel.refresh")).disabled(model.isRefreshing)
             Button(action:settings) {
                 Image(systemName:"gearshape").frame(width:28,height:28)
-            }.help(L10n.string("common.settings")).accessibilityLabel(L10n.string("common.settings"))
+            }.accessibilityLabel(L10n.string("common.settings"))
             Button(action:quit) {
                 Image(systemName:"power").frame(width:28,height:28)
-            }.help(L10n.string("menu.quit")).accessibilityLabel(L10n.string("menu.quit"))
+            }.accessibilityLabel(L10n.string("menu.quit"))
         }.buttonStyle(.borderless).font(.system(size:14,weight:.medium)).padding(.horizontal,20).padding(.vertical,10)
     }
     private func quotaContent(_ data:QuotaMenuPresentation)->some View {
@@ -366,8 +365,9 @@ private struct QuotaMenuView:View {
             Image(systemName:"clock").foregroundStyle(color ?? .secondary)
             Text(text).font(.system(size:12)).monospacedDigit().foregroundStyle(color ?? .secondary)
             Spacer(minLength:0)
-        }.help(L10n.format("panel.card.help",row.text))
+        }
             .accessibilityElement(children:.ignore).accessibilityLabel(L10n.format("panel.card.a11y",text))
+            .accessibilityHint(L10n.format("panel.card.help",row.text))
     }
     private func quota(_ row:QuotaMenuRow,at now:Date)->some View {
         let pace=row.pace(at:now)
@@ -401,7 +401,6 @@ private struct QuotaMenuView:View {
                 Text(pace.summary).font(.system(size:11)).monospacedDigit()
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal:false,vertical:true)
-                    .help(pace.explanation)
                     .accessibilityLabel(L10n.format("panel.pace.a11y",pace.summary,pace.explanation))
             }
         }
@@ -423,7 +422,6 @@ private struct QuotaMenuHeader:View {
                 Spacer(minLength:0)
                 Text(account.accountEmail ?? (account.planRefreshing ? L10n.string("panel.account.loading"):L10n.string("panel.account.missing")))
                     .font(.system(size:15,weight:.medium)).lineLimit(1).truncationMode(.middle)
-                    .help(account.accountEmail ?? L10n.string("panel.account.help"))
                     .accessibilityLabel(L10n.format("panel.account.a11y",account.accountEmail ?? L10n.string("common.notProvided")))
             }
             HStack(alignment:.lastTextBaseline,spacing:12) {
@@ -499,7 +497,7 @@ struct QuotaProgressBar:View {
         }.frame(height:7).accessibilityElement(children:.ignore)
             .accessibilityLabel(quotaName)
             .accessibilityValue(row.used == nil ? row.statusText:pace.map { L10n.format("panel.bar.value",row.progressText,$0.summary) } ?? row.progressText)
-            .help(markerHelp)
+            .accessibilityHint(markerHelp)
     }
     private var quotaName:String { L10n.format("panel.bar.a11y",row.title,row.metric.title) }
     private var markerHelp:String {

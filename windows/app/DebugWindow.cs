@@ -82,7 +82,7 @@ sealed partial class RingWindow
             var toggle=SwitchControl(key,value,enabled);
             AutomationProperties.SetAutomationId(toggle,key);
             var row=Pair(Text(L(key)),toggle,6);
-            if (strings.TryGetValue(key+".help",out var tip)) row.ToolTip=tip;
+            if (strings.TryGetValue(key+".help",out var tip)) AutomationProperties.SetHelpText(toggle,tip);
             toggle.Click+=(_,_)=>{ set(toggle.IsChecked==true); BuildDebug(); };
             root.Children.Add(row);
         }

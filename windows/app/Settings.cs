@@ -104,10 +104,7 @@ sealed partial class RingWindow
         element.VerticalAlignment = VerticalAlignment.Center;
         pair.Margin = new(indent ? 16 : 0,3,0,3);
         if (strings.TryGetValue(key+".help",out var tip) && !tip.Contains("Mac") && !tip.Contains("macOS"))
-        {
-            pair.ToolTip = L(key+".help");
             AutomationProperties.SetHelpText(element,L(key+".help"));
-        }
         if (strings.ContainsKey(key+".hint")) AutomationProperties.SetHelpText(element,L(key+".hint"));
         if (element is not TextBlock && string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(element)))
             System.Windows.Automation.AutomationProperties.SetName(element,L(key));
@@ -185,7 +182,6 @@ sealed partial class RingWindow
         if (updateText != null && checkUpdateButton != null)
         {
             updateText.Text = updateStatus;
-            updateText.ToolTip = updateStatus;
             updateText.Visibility = updateStatus.Length==0 ? Visibility.Collapsed : Visibility.Visible;
             checkUpdateButton.Content = UpdateActionLabel;
             checkUpdateButton.IsEnabled = !checking;
@@ -195,7 +191,7 @@ sealed partial class RingWindow
             var status = OverlayStatus;
             bool enabled = status == "login.enabled";
             overlayText.Text = L(status);
-            overlayText.ToolTip = enabled ? null : L(overlayError ? "overlay.pressFailed" : "overlay.controlMissing");
+            AutomationProperties.SetHelpText(overlayText,enabled ? "" : L(overlayError ? "overlay.pressFailed" : "overlay.controlMissing"));
             overlayRetry.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
         }
     }
@@ -407,8 +403,7 @@ sealed partial class RingWindow
         preview.IsEnabled=SystemParameters.ClientAreaAnimation && !debug;
         if (!preview.IsEnabled)
         {
-            preview.ToolTip=L(debug ? "status.debug" : "motionOff");
-            ToolTipService.SetShowOnDisabled(preview,true);
+            AutomationProperties.SetHelpText(preview,L(debug ? "status.debug" : "motionOff"));
         }
         preview.HorizontalAlignment=HorizontalAlignment.Left;
         preview.Margin=new(16,0,0,10);

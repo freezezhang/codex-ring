@@ -258,10 +258,7 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         QuotaDateText.string(date)
     }
     @objc private func statusChanged() {
-        if panel != nil {
-            if !panel.isVisible || !panel.isOnActiveSpace || !panel.occlusionState.contains(.visible) { ring?.dismissHover() }
-            redraw()
-        }
+        if panel != nil { redraw() }
     }
     @objc private func actualSpaceChanged() {
         quotaMenuBar?.close()
@@ -279,7 +276,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         // Activation alone doesn't change Spaces. Keep the monitor's live
         // target and search progress across it.
         guard activeContextMenu == nil else { return }
-        ring?.dismissHover()
         hideWork?.cancel()
         guard panel != nil else { return }
         spaceRevision += 1;let revision=spaceRevision
@@ -520,7 +516,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         if content.isHidden != hidden {
             if hidden {
                 hideWork?.cancel()
-                ring.dismissHover()
                 isDragging=false
             }
             content.isHidden=hidden
@@ -553,11 +548,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         }
         if model.diagnostics { accessibilityHelp += "\n" + diagnostics }
         if overlayActive && overlayControlMissing { accessibilityHelp += "\n"+overlayMissingMessage }
-        var hoverSuffix=""
-        if preferences.automaticCenter && composition.inner != nil {
-            hoverSuffix+="\n"+L10n.format("ring.hover.center",composition.centerPeriod.shortName)
-        }
-        ring.hoverText={ [hoverSuffix] now in information.hoverCardText(at:now)+hoverSuffix }
         ring.setAccessibilityHelp(accessibilityHelp)
         panel.title = "CodexRing"
         model.update(\.snapshot,visible);model.update(\.source,visible.source);model.update(\.isRefreshing,fetching)
@@ -595,7 +585,7 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         if old.resetConfetti && !value.resetConfetti { confetti.dismiss() }
         if model.preferences != value { model.preferences=value }
         if old.overlayCodexUsage != value.overlayCodexUsage {
-            ring.dismissHover();overlayControlMissing=false
+            overlayControlMissing=false
         }
         if old.size != value.size || old.overlayCodexUsage != value.overlayCodexUsage { resizeCircle() }
         if !value.autoHide { reveal(animated: false) }
@@ -675,7 +665,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         isTucked=false; move(to:Docking.revealed(expandedFrame ?? panel.frame,edge:edge,screen:screen),animated:animated)
     }
     private func move(to target:NSRect,animated:Bool) {
-        if panel.frame != target { ring.dismissHover() }
         var origin=NSPoint.zero
         let handle = Docking.handle(for: circleSize)
         if isTucked {
@@ -773,7 +762,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
     }
     private func handleRingClick() {
         guard panel.isVisible,panel.isOnActiveSpace,!ringIsHidden else { return }
-        ring.dismissHover()
         guard ring.coversNativeUsage else {
             quotaMenuBar?.toggleFromRing(ring)
             if quotaMenuBar?.isShowingFromRing == true { hideWork?.cancel() }
@@ -826,9 +814,8 @@ final class RingApplication: NSObject, NSApplicationDelegate {
         case .positionLock(let locked):
             item=NSMenuItem(title:L10n.string("menu.pin"),action:#selector(RingApplication.togglePositionLock),keyEquivalent:"")
             item.isEnabled=canToggleLock
-            if !canToggleLock { item.toolTip=L10n.string("menu.pin.overlay") }
             symbol=locked ? "pin.fill":"pin"
-            description=L10n.string(locked ? "menu.pin.locked":"menu.pin.unlocked")
+            description=L10n.string(canToggleLock ? (locked ? "menu.pin.locked":"menu.pin.unlocked") : "menu.pin.overlay")
         case .hideRing:
             item=NSMenuItem(title:L10n.string("menu.hideRing"),action:#selector(RingApplication.hideRing),keyEquivalent:"")
             symbol="eye.slash"
@@ -845,7 +832,6 @@ final class RingApplication: NSObject, NSApplicationDelegate {
     private func showMenu(event:NSEvent? = nil) {
         guard activeContextMenu == nil else { return }
         quotaMenuBar?.close()
-        ring.dismissHover()
         hideWork?.cancel();reveal(animated:false);let menu=NSMenu();menu.autoenablesItems=false
         for entry in RingMenuSpec.entries(for:preferences) {
             if entry == .quit { menu.addItem(.separator()) }

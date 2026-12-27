@@ -104,7 +104,7 @@ sealed partial class RingWindow
             Check(wouldCoverPx.IntersectsWith(Physical(update)) && !RingBounds().IntersectsWith(Physical(update)) &&
                 (new Point(Left,Top)-Travel(host!.Value,76).TopRight).Length<1,"T09 footer avoidance");
             Quiet("T02/T09");
-            Check(!HoverText().Contains(L("overlay.controlMissing")),"T02 normal hover");
+            Check(face.ToolTip==null,"T02 no tooltip in fallback");
             leftClick();
             Check(panel is {IsVisible:true} && compact && wrong==0 && presses==0,"T04 local panel");
             leftClick();
