@@ -85,7 +85,6 @@
 "ring.help.quotaPanel" = "Click to show or hide the quota panel.";
 "ring.help.overlayLocked" = "The position is locked in overlay mode. Turn off the overlay to change pinning.";
 "ring.help.locked" = "The position is pinned. Choose Pin Position in the right-click menu to unpin.";
-"ring.hover.center" = "Center number: %@";
 "hover.windowTitle" = "CodexRing Quota Details";
 "hover.periodStatus" = "%1$@: %2$@";
 
@@ -183,7 +182,6 @@
 "panel.account" = "Account";
 "panel.account.loading" = "Loading account…";
 "panel.account.missing" = "Account not provided";
-"panel.account.help" = "Reads the account currently signed in to Codex";
 "panel.account.a11y" = "Account: %@";
 "panel.plan.missing" = "Plan not provided";
 "panel.plan.a11y" = "Plan: %@";

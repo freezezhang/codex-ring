@@ -85,7 +85,6 @@
 "ring.help.quotaPanel" = "点击展开或收起额度面板。";
 "ring.help.overlayLocked" = "覆盖模式下位置已锁定，关闭覆盖后可调整固定状态。";
 "ring.help.locked" = "位置已固定，右键菜单取消固定可解锁。";
-"ring.hover.center" = "中心数字：%@";
 "hover.windowTitle" = "CodexRing 额度详情";
 "hover.periodStatus" = "%1$@ %2$@";
 
@@ -183,7 +182,6 @@
 "panel.account" = "账号";
 "panel.account.loading" = "正在读取账号…";
 "panel.account.missing" = "账号未提供";
-"panel.account.help" = "读取当前 Codex 登录账号";
 "panel.account.a11y" = "用户账号：%@";
 "panel.plan.missing" = "订阅类型未提供";
 "panel.plan.a11y" = "订阅类型：%@";

@@ -85,7 +85,6 @@
 "ring.help.quotaPanel" = "クリックして利用枠パネルを表示または非表示にします。";
 "ring.help.overlayLocked" = "重ねて表示中は位置が固定されます。固定状態を変更するには重ねて表示をオフにしてください。";
 "ring.help.locked" = "位置は固定されています。右クリックメニューの「位置を固定」をオフにすると解除できます。";
-"ring.hover.center" = "中央の数字：%@";
 "hover.windowTitle" = "CodexRing 使用枠の詳細";
 "hover.periodStatus" = "%1$@：%2$@";
 
@@ -183,7 +182,6 @@
 "panel.account" = "アカウント";
 "panel.account.loading" = "アカウントを取得中…";
 "panel.account.missing" = "アカウント情報なし";
-"panel.account.help" = "現在 Codex にログイン中のアカウントを読み取ります";
 "panel.account.a11y" = "アカウント：%@";
 "panel.plan.missing" = "プラン情報なし";
 "panel.plan.a11y" = "プラン：%@";

@@ -85,7 +85,6 @@
 "ring.help.quotaPanel" = "點一下展開或收起額度面板。";
 "ring.help.overlayLocked" = "覆蓋模式下位置已鎖定，關閉覆蓋後可調整固定狀態。";
 "ring.help.locked" = "位置已固定，從右鍵選單取消固定即可解鎖。";
-"ring.hover.center" = "中心數字：%@";
 "hover.windowTitle" = "CodexRing 額度詳情";
 "hover.periodStatus" = "%1$@ %2$@";
 
@@ -183,7 +182,6 @@
 "panel.account" = "帳號";
 "panel.account.loading" = "正在讀取帳號…";
 "panel.account.missing" = "未提供帳號";
-"panel.account.help" = "讀取目前登入 Codex 的帳號";
 "panel.account.a11y" = "使用者帳號：%@";
 "panel.plan.missing" = "未提供訂閱類型";
 "panel.plan.a11y" = "訂閱類型：%@";

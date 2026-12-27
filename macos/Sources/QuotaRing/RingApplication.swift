@@ -815,7 +815,7 @@ final class RingApplication: NSObject, NSApplicationDelegate {
             item=NSMenuItem(title:L10n.string("menu.pin"),action:#selector(RingApplication.togglePositionLock),keyEquivalent:"")
             item.isEnabled=canToggleLock
             symbol=locked ? "pin.fill":"pin"
-            description=L10n.string(canToggleLock ? (locked ? "menu.pin.locked":"menu.pin.unlocked") : "menu.pin.overlay")
+            description=canToggleLock ? L10n.string(locked ? "menu.pin.locked":"menu.pin.unlocked") : L10n.string("menu.pin.overlay")
         case .hideRing:
             item=NSMenuItem(title:L10n.string("menu.hideRing"),action:#selector(RingApplication.hideRing),keyEquivalent:"")
             symbol="eye.slash"
