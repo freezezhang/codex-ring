@@ -14,5 +14,5 @@ jobs:
           persist-credentials: false
       - name: Scan tracked content and reachable history
         run: |
-          python3 -m unittest discover -s Tests/Privacy
+          python3 -m unittest discover -s shared/tests/privacy
           python3 scripts/check-privacy.py --history

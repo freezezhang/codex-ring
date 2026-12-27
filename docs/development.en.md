@@ -7,24 +7,24 @@
 Install the Xcode Command Line Tools and Swift 5.9 or later on macOS.
 
 ```sh
-zsh build.sh
+zsh macos/build.sh
 ```
 
-This creates a locally ad hoc signed app in `build/CodexRing.app`. To choose an output path or target architecture, pass them to the script. Supported architectures are `x86_64` and `arm64`. The default architecture is the host's, and the default version comes from `VERSION`.
+This creates a locally ad hoc signed app in `macos/build/CodexRing.app`. To choose an output path or target architecture, pass them to the script. Supported architectures are `x86_64` and `arm64`. The default architecture is the host's, and the default version comes from `VERSION`.
 
 ```sh
-CODEXRING_VERSION=0.8.0 zsh build.sh "$PWD/build/arm64/CodexRing.app" arm64
+CODEXRING_VERSION=0.8.0 zsh macos/build.sh "$PWD/build/arm64/CodexRing.app" arm64
 ```
 
-`scripts/make-icon.swift` generates the PNG sizes and ICNS from `assets/AppIcon-source.png`. Xcode 26 or later also builds the native icon asset for macOS 26. The ICNS remains in the bundle for earlier versions.
+`macos/scripts/make-icon.swift` generates the PNG sizes and ICNS from `assets/AppIcon-source.png`. Xcode 26 or later also builds the native icon asset for macOS 26. The ICNS remains in the bundle for earlier versions.
 
 Local builds include the official Sparkle feed and public key by default. When no `CODEXRING_BUILD_NUMBER` is specified, they offer updates from the official feed only for a newer release version. Set `CODEXRING_SPARKLE_PUBLIC_KEY` and `CODEXRING_UPDATE_FEED_URL` to use a separate feed, or set `CODEXRING_SPARKLE_PUBLIC_KEY` to an empty value to omit the updater.
 
 To check the updater, open the packaged app and go to **Settings → About**. Check that the GitHub icon and repository name open the project homepage, that **Check for Updates…** is present, and that enabling automatic checks enables the installation switch. If the updater controls are missing from a default build, inspect its bundle:
 
 ```sh
-plutil -extract SUFeedURL raw build/CodexRing.app/Contents/Info.plist
-plutil -extract SUScheduledCheckInterval raw build/CodexRing.app/Contents/Info.plist
+plutil -extract SUFeedURL raw macos/build/CodexRing.app/Contents/Info.plist
+plutil -extract SUScheduledCheckInterval raw macos/build/CodexRing.app/Contents/Info.plist
 ```
 
 The default feed ends in `/releases/latest/download/appcast.xml` and the interval is `3600` seconds. The homepage icon is packaged from `assets/GitHubMark.pdf`.
@@ -33,10 +33,10 @@ The default feed ends in `/releases/latest/download/appcast.xml` and the interva
 
 CodexRing ships English, Simplified Chinese, Traditional Chinese, Japanese, and Korean. The app follows the system language by default and falls back to English. The selected language applies immediately to the menu, settings, quota panel, tooltips, accessibility labels, and subsequent notifications. System permission prompts follow macOS. Dates use Beijing time and the `yyyy.MM.dd HH:mm` format.
 
-1. Copy `Sources/QuotaCore/Resources/en.lproj` to the new language's `.lproj` directory. Translate the values, preserving the keys and placeholders. Use numbered placeholders such as `%1$@` when the word order changes, and `%%` for a literal percent in a format string.
-2. Add the language to `AppLanguage.supported` in `Sources/QuotaCore/Localization.swift`. Use the language's own name and add system language aliases if needed.
+1. Copy `macos/Sources/QuotaCore/Resources/en.lproj` to the new language's `.lproj` directory. Translate the values, preserving the keys and placeholders. Use numbered placeholders such as `%1$@` when the word order changes, and `%%` for a literal percent in a format string.
+2. Add the language to `AppLanguage.supported` in `macos/Sources/QuotaCore/Localization.swift`. Use the language's own name and add system language aliases if needed.
 
-Call `L10n.string` or `L10n.format` for new strings. The registry's first language must match `defaultLocalization` in `Package.swift`. `LocalizationTests` check keys, placeholders, source references, and the registry.
+Call `L10n.string` or `L10n.format` for new strings. The registry's first language must match `defaultLocalization` in `macos/Package.swift`. `LocalizationTests` check keys, placeholders, source references, and the registry.
 
 ### Settings conventions
 
@@ -45,8 +45,8 @@ Use hover help or accessibility help for explanations. Show necessary permission
 ## Testing
 
 ```sh
-zsh test.sh
-python3 -m unittest discover -s Tests/Privacy
+zsh macos/test.sh
+python3 -m unittest discover -s shared/tests/privacy
 python3 scripts/check-privacy.py
 ```
 
@@ -56,9 +56,9 @@ GitHub-hosted Intel runners skip one settings-window lifecycle test because reop
 
 Optional native tests after the Swift suite:
 
-- `zsh scripts/check-codex-follow.sh` creates a test window and checks follow behavior as it moves, resizes, maximizes, enters full screen, minimizes, restores, and closes. Use `--basic-follow` to exercise the path without Accessibility. The script uses isolated preferences and does not query live quotas.
-- `zsh scripts/check-usage-overlay.sh` checks positioning, hover and click forwarding, disappearance and recovery, permission changes, and restoration after the overlay is disabled. It uses a test window and the permissions that the test process already has.
-- Run `swift scripts/check-fullscreen.swift` with CodexRing open and Follow Codex disabled. It creates a temporary window and checks ring placement across full-screen transitions. Add `--space-diagnostics` to a CodexRing launch to log window and Space detection to standard error.
+- `zsh macos/scripts/check-codex-follow.sh` creates a test window and checks follow behavior as it moves, resizes, maximizes, enters full screen, minimizes, restores, and closes. Use `--basic-follow` to exercise the path without Accessibility. The script uses isolated preferences and does not query live quotas.
+- `zsh macos/scripts/check-usage-overlay.sh` checks positioning, hover and click forwarding, disappearance and recovery, permission changes, and restoration after the overlay is disabled. It uses a test window and the permissions that the test process already has.
+- Run `swift macos/scripts/check-fullscreen.swift` with CodexRing open and Follow Codex disabled. It creates a temporary window and checks ring placement across full-screen transitions. Add `--space-diagnostics` to a CodexRing launch to log window and Space detection to standard error.
 
 For manual UI validation, check dragging and edge docking, theme changes, switching Spaces, maximized and full-screen windows, and crossing displays. Inspect the UI before and after a refresh and after switching back to the Space where the ring is pinned.
 
@@ -66,9 +66,9 @@ For manual UI validation, check dragging and edge docking, theme changes, switch
 
 | Change under test | Coverage |
 | --- | --- |
-| Rollover of a weekly or 5-hour window | [QuotaResetRefreshTests](../Tests/QuotaCoreTests/QuotaResetRefreshTests.swift) exercise refresh at the deadline, one retry at 15 seconds, and cancellation of that retry when a new window arrives. |
-| Low-quota alerts | [QuotaAlertsTests](../Tests/QuotaCoreTests/QuotaAlertsTests.swift) exercise the inclusive 10%, 5%, and 1% levels, a refresh that skips levels, and deduplication after restarting. |
-| Sidebar layout changes | [UsageOverlayTests](../Tests/QuotaCoreTests/UsageOverlayTests.swift) check the search area and centering of the 26 pt overlay. With Codex open, also verify that clicking the overlay opens the native usage menu and that collapsing and reopening the sidebar restores alignment. |
+| Rollover of a weekly or 5-hour window | [QuotaResetRefreshTests](../macos/Tests/QuotaCoreTests/QuotaResetRefreshTests.swift) exercise refresh at the deadline, one retry at 15 seconds, and cancellation of that retry when a new window arrives. |
+| Low-quota alerts | [QuotaAlertsTests](../macos/Tests/QuotaCoreTests/QuotaAlertsTests.swift) exercise the inclusive 10%, 5%, and 1% levels, a refresh that skips levels, and deduplication after restarting. |
+| Sidebar layout changes | [UsageOverlayTests](../macos/Tests/QuotaCoreTests/UsageOverlayTests.swift) check the search area and centering of the 26 pt overlay. With Codex open, also verify that clicking the overlay opens the native usage menu and that collapsing and reopening the sidebar restores alignment. |
 
 ### Minimum macOS smoke test
 

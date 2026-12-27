@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <WindowsUpdatePublicKey Condition="'$(WindowsUpdatePublicKey)' == '' and Exists('$(MSBuildProjectDirectory)/../update-signing.pub')">$(MSBuildProjectDirectory)/../update-signing.pub</WindowsUpdatePublicKey>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../VERSION').Trim())</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="../../assets/AppIcon-source.png" Link="icon.png" />
+    <EmbeddedResource Include="../../macos/Sources/QuotaCore/Resources/*/Localizable.strings">
+      <LogicalName>%(Identity)</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(WindowsUpdatePublicKey)" LogicalName="CodexRing.UpdateKey"
+                      Condition="'$(WindowsUpdatePublicKey)' != ''" />
+  </ItemGroup>
+</Project>

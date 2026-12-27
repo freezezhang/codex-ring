@@ -40,7 +40,7 @@ jobs:
           swift --version
           xcodebuild -version
       - name: Build and test
-        run: zsh test.sh --ci
+        run: zsh macos/test.sh --ci
 
   required:
     name: Swift validation
