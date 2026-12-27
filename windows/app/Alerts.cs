@@ -1,9 +1,9 @@
 using System;
 using System.Linq;
-using System.Net.Http;
+using System.IO;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Text;
-using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,36 +17,80 @@ sealed partial class RingWindow
 {
     DateTimeOffset updateDue;
     string updateStatus = "";
-    bool checking;
-    System.Version? staged;
-    async Task CheckUpdates(bool manual = false)
+    bool checking, quitAfterUpdate, restartAfterUpdate;
+    Version? staged, notified;
+    Updates.Release? offered;
+    CancellationTokenSource? updateRequest;
+    static bool SupportsInstall => Updates.PublicKey!=null && Updates.AppFilename(Environment.ProcessPath);
+
+    void UpdatePreference(bool check,bool value)
+    {
+        if (check) p.Updates=value;
+        else p.Install=value;
+        if (!value) updateRequest?.Cancel();
+        else updateDue=default;
+    }
+
+    string UpdateActionLabel => L(staged!=null ? "restartUpdate" :
+        offered is {Signed:true} && SupportsInstall ? "installUpdate" : "updates.check");
+
+    void UpdateAction()
     {
         if (checking || smoke) return;
-        checking = true;
+        if (staged!=null)
+        {
+            restartAfterUpdate=true;
+            Quit();
+        }
+        else _ = CheckUpdates(true,offered);
+    }
+
+    async Task CheckUpdates(bool manual = false, Updates.Release? confirmed = null,
+        System.Net.Http.HttpClient? fixture = null)
+    {
+        if (checking || smoke && fixture==null || staged!=null) return;
+        using var request=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        updateRequest=request;
+        checking=true;
+        offered=null;
         if (!manual) updateDue = Now.AddHours(1);
-        updateStatus = L("common.refreshing");
+        updateStatus=L("common.refreshing");
         UpdateStatus();
         try
         {
-            var release = await Updates.Latest(http,new System.Version(Version),stop.Token);
-            updateStatus = L("current");
-            if (release is {} available)
+            var release=confirmed ?? await Updates.Latest(fixture ?? http,new System.Version(Version),request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (release==null) { updateStatus=L("current"); return; }
+            var latest=release.Version;
+            updateStatus=L("about.version",latest);
+            if (SupportsInstall && release.Signed && (confirmed!=null ||
+                !manual && Updates.ShouldInstall(release,p.Updates,p.Install,SupportsInstall)))
             {
-                var latest = available.Version;
-                updateStatus = L("about.version",latest);
-                if (manual) Browse("/releases/latest");
-                else if (p.Updates && p.Install && Updates.PublicKey != null && staged != latest &&
-                    available.Signed)
-                {
-                    await Updates.Stage(latest,stop.Token);
-                    staged = latest;
-                    Balloon("CodexRing",updateStatus + " ✓");
-                }
-                else if (staged != latest) Balloon("CodexRing",updateStatus);
+                updateStatus=L("installingUpdate",latest);
+                UpdateStatus();
+                await Updates.Stage(latest,request.Token,fixture);
+                staged=latest;
+                updateStatus=L("updateReady",latest);
+                if (!quitAfterUpdate) Balloon("CodexRing",updateStatus);
+                return;
             }
+            if (SupportsInstall && release.Signed) offered=release;
+            else if (manual) Browse("/releases/tag/v"+latest);
+            if (!manual && notified!=latest && Balloon("CodexRing",updateStatus)) notified=latest;
         }
-        catch (Exception) { updateStatus = L("status.connection"); }
-        finally { checking = false; UpdateStatus(); }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { updateStatus=""; }
+        catch (Exception e) when (e is CryptographicException or InvalidDataException or EndOfStreamException)
+        { updateStatus=L("updateRejected"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        { updateStatus=L("installFailed"); }
+        catch (Exception) { updateStatus=L("status.connection"); }
+        finally
+        {
+            updateRequest=null;
+            checking=false;
+            if (quitAfterUpdate) Quit();
+            else UpdateStatus();
+        }
     }
 
     // A regular icon can be hidden on any refresh. Keep temporary notification lifetime independent.

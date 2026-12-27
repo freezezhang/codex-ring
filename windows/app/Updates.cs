@@ -3,6 +3,7 @@ using System.IO;
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -13,7 +14,7 @@ namespace CodexRing;
 
 static class Updates
 {
-    // An unsigned preview is intentionally unable to enroll itself in a signing channel.
+    // Only a build-time trust anchor can authorize the next executable.
     public static readonly string? PublicKey = ReadKey();
     static string? ReadKey()
     {
@@ -35,6 +36,28 @@ static class Updates
 
     internal static string Asset(Version version) => $"CodexRing-{version}-Windows-x64.exe";
     internal record Release(Version Version,bool Signed);
+
+    internal static bool ShouldInstall(Release? release,bool automaticCheck,bool automaticInstall,bool trusted) =>
+        automaticCheck && automaticInstall && trusted && release is { Signed:true };
+
+    // The public key must survive the upgrade. Normalize PEM formatting before comparing.
+    internal static string KeyId(string? key)
+    {
+        if (key==null) return "none";
+        using var verifier=ECDsa.Create();
+        verifier.ImportFromPem(key);
+        return Convert.ToHexString(SHA256.HashData(verifier.ExportSubjectPublicKeyInfo()));
+    }
+
+    internal static bool AppFilename(string? path)
+    {
+        var name=Path.GetFileName(path);
+        if (string.Equals(name,"CodexRing.exe",StringComparison.OrdinalIgnoreCase)) return true;
+        if (name==null || !name.StartsWith("CodexRing-",StringComparison.OrdinalIgnoreCase)) return false;
+        var parts=name.Split('-');
+        return parts.Length==4 && Version.TryParse(parts[1],out var v) && v.Build>=0 && v.Revision<0 &&
+            name.Equals(Asset(v),StringComparison.OrdinalIgnoreCase);
+    }
     internal static Release? Candidate(JsonNode? json,Version installed)
     {
         if (json is not JsonObject || json["draft"]?.GetValue<bool>()==true ||
@@ -47,12 +70,47 @@ static class Updates
         return names.Contains(name) ? new(version,names.Contains(name+".sig")) : null;
     }
 
+    const string Releases="https://github.com/freezezhang/codex-ring/releases";
+
+    // The API quota is shared by everyone behind the same public IP. GitHub also
+    // publishes the latest stable tag as a redirect. Never follow an arbitrary URL.
+    static async Task<Release?> LatestFromRedirect(HttpClient client,Version installed,CancellationToken token)
+    {
+        using var redirect=await client.GetAsync(Releases+"/latest",HttpCompletionOption.ResponseHeadersRead,token);
+        const string prefix=Releases+"/tag/v";
+        if (redirect.StatusCode!=HttpStatusCode.Found ||
+            redirect.Headers.Location is not {IsAbsoluteUri:true} location ||
+            !location.AbsoluteUri.StartsWith(prefix,StringComparison.Ordinal) ||
+            !Version.TryParse(location.AbsoluteUri[prefix.Length..],out var version) ||
+            version.Build<0 || version.Revision>=0 || location.AbsoluteUri!=prefix+version)
+            throw new HttpRequestException("Invalid release tag");
+        if (version<=installed) return null;
+
+        async Task<bool> Exists(string asset)
+        {
+            using var request=new HttpRequestMessage(HttpMethod.Head,$"{Releases}/download/v{version}/{asset}");
+            using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
+            if (response.StatusCode==HttpStatusCode.NotFound) return false;
+            if (response.StatusCode==HttpStatusCode.Found &&
+                response.Headers.Location is { IsAbsoluteUri:true, Scheme:"https", Host:"release-assets.githubusercontent.com" })
+                return true;
+            response.EnsureSuccessStatusCode();
+            return true;
+        }
+        var name=Asset(version);
+        return await Exists(name) ? new(version,await Exists(name+".sig")) : null;
+    }
+
     internal static async Task<Release?> Latest(HttpClient client,Version installed,CancellationToken token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get,
             "https://api.github.com/repos/freezezhang/codex-ring/releases/latest");
         request.Headers.UserAgent.ParseAdd("CodexRing/" + installed);
         using var response = await client.SendAsync(request,token);
+        if (response.StatusCode==HttpStatusCode.TooManyRequests ||
+            response.StatusCode==HttpStatusCode.Forbidden &&
+            response.Headers.TryGetValues("X-RateLimit-Remaining",out var remaining) && remaining.Contains("0"))
+            return await LatestFromRedirect(client,installed,token);
         response.EnsureSuccessStatusCode();
         return Candidate(JsonNode.Parse(await response.Content.ReadAsStringAsync(token)),installed);
     }
@@ -60,16 +118,24 @@ static class Updates
     static readonly HttpClient downloads = new(new HttpClientHandler { AllowAutoRedirect = true,
         MaxAutomaticRedirections = 4 }) { Timeout = TimeSpan.FromMinutes(5) };
 
-    public static async Task Stage(Version version, CancellationToken token)
+    public static async Task Stage(Version version, CancellationToken token, HttpClient? client=null)
     {
         if (PublicKey == null || Environment.ProcessPath is not {} current ||
-            !Path.GetFileName(current).Equals("CodexRing.exe",StringComparison.OrdinalIgnoreCase))
+            !AppFilename(current))
             throw new InvalidOperationException();
         string filename = Asset(version);
-        string address = $"https://github.com/freezezhang/codex-ring/releases/download/v{version}/{filename}";
-        byte[] signature = await downloads.GetByteArrayAsync(address+".sig",token);
-        using var remote = await downloads.GetStreamAsync(address,token);
-        await Install(current,version,signature,remote,token);
+        string address = $"{Releases}/download/v{version}/{filename}";
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromMinutes(5));
+        client ??= downloads;
+        using var signatureStream=await client.GetStreamAsync(address+".sig",deadline.Token);
+        using var verifier=ECDsa.Create();
+        verifier.ImportFromPem(PublicKey);
+        byte[] signature=new byte[2*((verifier.KeySize+7)/8)];
+        await signatureStream.ReadExactlyAsync(signature,deadline.Token);
+        if (await signatureStream.ReadAsync(new byte[1],deadline.Token)!=0) throw new CryptographicException();
+        using var remote = await client.GetStreamAsync(address,deadline.Token);
+        await Install(current,version,signature,remote,deadline.Token);
     }
 
     internal static async Task Install(string current,Version version,byte[] signature,Stream remote,CancellationToken token
@@ -111,6 +177,7 @@ static class Updates
             using var verified = new FileStream(temp,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);
             if (!Verify(PublicKey,filename,await SHA256.HashDataAsync(verified,token),signature))
                 throw new CryptographicException();
+            token.ThrowIfCancellationRequested();
             File.Move(current,backup,true);
             bool installed=false;
             try
@@ -143,7 +210,7 @@ static class Updates
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(25));
-        using var child=Process.Start(new ProcessStartInfo(path,"--check-package "+version) {
+        using var child=Process.Start(new ProcessStartInfo(path,"--check-package "+version+" "+KeyId(PublicKey)) {
             WorkingDirectory=Path.GetDirectoryName(path)!, UseShellExecute=false, CreateNoWindow=true
         }) ?? throw new IOException();
         try

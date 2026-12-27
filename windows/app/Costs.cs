@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace CodexRing;
 
@@ -36,10 +37,15 @@ sealed partial class RingWindow
         public readonly PasswordBox Password = new() { Width = 245, Padding = new(7), MaxLength = 1024 };
         public readonly TextBox Project = new() { Width = 245, Padding = new(7), Text = prefs.Project };
         public readonly TextBox Budget = new() { Width = 162, Padding = new(7), Text = prefs.Budget?.ToString() ?? "" };
-        public readonly ComboBox Day = new() { ItemsSource = Enumerable.Range(1,31), SelectedIndex = prefs.Day-1,
-            Width = 120, Padding = new(7), MaxDropDownHeight = 270 };
+        public int Day = prefs.Day;
     }
     CostDraft? draft;
+    Button? planRefresh;
+    string DisplayedPlan => identity.Plan.Length>0 ? Plan :
+        L(identityQuery!=null ? "api.plan.detecting" : "api.plan.unknown");
+    TextBlock? budgetHint;
+    string BudgetPrompt => AutomaticBudget is {} amount ?
+        L("api.budget.automatic",amount.ToString("$0.00",CultureInfo.InvariantCulture)) : L("api.budget.prompt");
 
     async Task<T> KeyOperation<T>(Func<T> operation,CancellationToken token)
     {
@@ -56,46 +62,83 @@ sealed partial class RingWindow
         if (clear) spent = null;
         costsDue = default;
     }
-    decimal? Budget => p.Budget ?? identity.Plan switch { "prolite" => 100m, "pro" => 200m, "promax" => 500m, _ => null };
+    decimal? Budget => p.Budget ?? AutomaticBudget;
+    decimal? AutomaticBudget => identity.Plan switch { "prolite" => 100m, "pro" => 200m, "promax" => 500m, _ => null };
 
     void ApiPage()
     {
-        Section("api.settings.connection");
+        StartCard(18);
         Switch("api.settings.show",p.Costs,v => {
             p.Costs = v;
             CancelCosts();
             if (v) { _ = RefreshIdentity(true); _ = FetchCosts(); }
         },!savingKey);
         if (!p.Costs) return;
+        Section("api.settings.connection");
         var input = draft ??= new(p);
-        void Field(string key,Control field)
+        void Field(string key,Control field,string prompt)
         {
             if (field.Parent is Panel parent) parent.Children.Remove(field);
-            field.IsEnabled = !savingKey;
-            Row(key,field);
+            field.IsEnabled=!savingKey;
+            field.Background=Brushes.Transparent;
+            field.Foreground=Ink;
+            field.BorderThickness=new(0);
+            field.HorizontalContentAlignment=HorizontalAlignment.Right;
+            field.VerticalContentAlignment=VerticalAlignment.Center;
+            field.Padding=new(3);
+            System.Windows.Automation.AutomationProperties.SetName(field,L(key));
+            System.Windows.Automation.AutomationProperties.SetAutomationId(field,key);
+            System.Windows.Automation.AutomationProperties.SetHelpText(field,prompt);
+            var hint=Text(prompt,14,Soft);
+            if (field==input.Budget) budgetHint=hint;
+            hint.Margin=new(0,0,3,0);
+            hint.HorizontalAlignment=HorizontalAlignment.Right;
+            hint.IsHitTestVisible=false;
+            hint.MaxWidth=field.Width-6;
+            var grid=new Grid { Children={ hint,field } };
+            void UpdateHint()
+            {
+                bool empty;
+                if (field is PasswordBox password)
+                {
+                    using var secret=password.SecurePassword;
+                    empty=secret.Length==0;
+                }
+                else empty=((TextBox)field).Text.Length==0;
+                hint.Visibility=empty && !field.IsKeyboardFocusWithin ? Visibility.Visible : Visibility.Collapsed;
+            }
+            grid.IsKeyboardFocusWithinChanged+=(_,_)=>UpdateHint();
+            UpdateHint();
+            Row(key,grid);
         }
-        input.Project.ToolTip = L("api.settings.project.prompt");
-        input.Budget.ToolTip = L("api.budget.prompt");
-        Field("api.settings.key",input.Password);
-        Field("api.settings.project",input.Project);
-        Row("api.settings.status",costText = Text(L(costStatus)));
+        Field("api.settings.key",input.Password,L("windowsKeyPrompt"));
+        Field("api.settings.project",input.Project,L("api.settings.project.prompt"));
+        Row("api.settings.status",costText = Text(L(costStatus),14,Soft));
         Section("api.settings.cycle");
-        Field("api.settings.startDay",input.Day);
-        var refresh = Button("↻",() => _ = RefreshIdentity(true));
+        Pick("api.settings.startDay",Enumerable.Range(1,31).Select(i=>L("api.settings.startDay.option",i)).ToArray(),
+            input.Day-1,i=>input.Day=i+1,draftOnly:true).IsEnabled=!savingKey;
+        var refresh = Button("↻",async () => {
+            if (planRefresh!=null) planRefresh.IsEnabled=false;
+            await RefreshIdentity(true);
+            if (planRefresh!=null) planRefresh.IsEnabled=true;
+        });
+        planRefresh=refresh;
+        refresh.Background=Brushes.Transparent;
+        refresh.Padding=new(3,0,3,0);
         refresh.ToolTip = L("api.settings.plan.refresh");
         System.Windows.Automation.AutomationProperties.SetName(refresh,L("api.settings.plan.refresh"));
         var plan = new StackPanel { Orientation = Orientation.Horizontal };
-        plan.Children.Add(planText = Text(Plan + "  ",14,Soft));
+        plan.Children.Add(planText = Text(DisplayedPlan + "  ",14,Soft));
         plan.Children.Add(refresh);
         Row("api.settings.plan",plan);
-        Field("api.settings.budget",input.Budget);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new(0,16,0,0), IsEnabled = !savingKey };
-        actions.Children.Add(Button(L("api.settings.deleteKey"),() => _ = CommitCosts(true)));
-        var save = Button(L("api.settings.save"),() => _ = CommitCosts(false),true);
-        save.Margin = new(10,0,0,0);
-        actions.Children.Add(save);
-        body.Children.Add(actions);
+        Field("api.settings.budget",input.Budget,BudgetPrompt);
+        StartCard(10);
+        var save=Button(L("api.settings.save"),()=>_ = CommitCosts(false),true);
+        save.HorizontalAlignment=HorizontalAlignment.Left;
+        var actions=Pair(save,Button(L("api.settings.deleteKey"),()=>_ = CommitCosts(true)));
+        actions.IsEnabled=!savingKey;
+        actions.Margin=new(0,6,0,6);
+        group.Children.Add(actions);
     }
 
     async Task CommitCosts(bool delete)
@@ -139,7 +182,7 @@ sealed partial class RingWindow
             if (delete) p.Costs = false;
             else
             {
-                p.Day = input.Day.SelectedIndex+1;
+                p.Day = input.Day;
                 p.Project = id;
                 p.Budget = amount == 0 ? null : amount;
             }
@@ -169,9 +212,11 @@ sealed partial class RingWindow
     StackPanel CostCard()
     {
         var s = new StackPanel();
-        var scope = PanelText(L(p.Project.Length == 0 ? "organization" : "api.panel.project"),11.5,PanelSecondary);
+        var scope = PanelText(p.Project.Length == 0 ? "" : L("api.panel.project"),11.5,PanelSecondary);
         scope.ToolTip = p.Project.Length == 0 ? L("api.panel.organization.help") : p.Project;
-        s.Children.Add(Pair(PanelText("OpenAI API",15,PanelInk,true),scope));
+        var heading=Pair(PanelText("OpenAI API",15,PanelInk,true),scope);
+        heading.ToolTip=scope.ToolTip;
+        s.Children.Add(heading);
         void Actions()
         {
             var group = new StackPanel { Orientation = Orientation.Horizontal };
@@ -183,28 +228,37 @@ sealed partial class RingWindow
         }
         if (spent != null && !CostCurrent)
         {
-            s.Children.Add(PanelText(L("api.panel.stale"),13,PanelSecondary));
-            s.Children.Add(PanelText(L("panel.lastSuccessfulRefresh",Beijing(costFetched)),11.5,PanelSecondary));
+            var stale=PanelNotice(L("api.panel.stale"),costFetched,false);
+            stale.Margin=new(0,12,0,8);
+            s.Children.Add(stale);
             Actions();
             return s;
         }
         if (costStatus is not ("api.status.connected" or "api.status.saved"))
         {
-            s.Children.Add(PanelText(L(costStatus),13,PanelSecondary));
+            var message=PanelNotice(L(costStatus),costFetched,costStatus=="common.refreshing",network.Offline);
+            message.Margin=new(0,12,0,8);
+            s.Children.Add(message);
             if (costStatus != "common.refreshing") Actions();
         }
         if (spent is not decimal cost) return s;
         var ratio = Budget is > 0 ? Math.Max(0,(double)cost)/(double)Budget.Value*100 : 0;
-        s.Children.Add(Pair(PanelText(L("api.panel.spent",$"${cost:F2}"),13,PanelInk,true),
+        s.Children.Add(Pair(PanelText(L("api.panel.spent",cost.ToString("$0.00",CultureInfo.InvariantCulture)),13,PanelInk,true),
             PanelText(Budget == null ? "" : $"{Metric} {(p.Used ? ratio : Math.Max(0,100-ratio)):0}%",13,PanelInk,true),16));
         if (Budget != null)
         {
             var bar = Meter(Math.Clamp(p.Used ? ratio : 100-ratio,0,100),ratio,popover:true);
             bar.ToolTip = L(p.Budget.HasValue ? "api.panel.total.manual.help" : "api.panel.total.estimated.help");
+            System.Windows.Automation.AutomationProperties.SetName(bar,L("api.panel.progress.a11y"));
+            System.Windows.Automation.AutomationProperties.SetHelpText(bar,L("settings.metric.used")+$" {ratio:0}%");
             s.Children.Add(bar);
         }
-        s.Children.Add(PanelRow(PanelText(Budget == null ? L("api.panel.noBudget") : L("api.panel.total","$"+Budget.Value.ToString("F2")),11.5,PanelSecondary),
-            RightValue(PanelText($"{billing.Start:yyyy.MM.dd} – {billing.End:yyyy.MM.dd}",11,PanelSecondary)),8,10));
+        var total=PanelText(Budget==null ? L("api.panel.noBudget") :
+            L("api.panel.total",Budget.Value.ToString("$0.00",CultureInfo.InvariantCulture)),11.5,PanelSecondary);
+        if (Budget!=null) total.ToolTip=L(p.Budget.HasValue ? "api.panel.total.manual.help" : "api.panel.total.estimated.help");
+        var period=PanelText(FormattableString.Invariant($"{billing.Start:yyyy.MM.dd} – {billing.End:yyyy.MM.dd}"),11,PanelSecondary);
+        period.ToolTip=L("api.panel.period.help",Beijing(costFetched));
+        s.Children.Add(PanelRow(total,RightValue(period),8,10));
         return s;
     }
 

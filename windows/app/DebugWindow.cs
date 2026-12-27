@@ -12,7 +12,7 @@ sealed partial class RingWindow
 {
     Window? debugWindow;
     TextBox? diagnostics;
-    bool showDiagnostics, previewBoth, previewStartedDebug;
+    bool showDiagnostics, showWindowInfo, previewBoth, previewStartedDebug;
 
     void PreviewBoth(bool value)
     {
@@ -74,7 +74,15 @@ sealed partial class RingWindow
         var root = new StackPanel { Margin=new(22,16,22,20) };
         var viewer = new ScrollViewer { Content=root, Background=Back, MinWidth=458, VerticalScrollBarVisibility=ScrollBarVisibility.Auto };
         ThemeScroll(viewer);
-        debugWindow.Content=viewer;
+        var pane=new DockPanel { Background=Back };
+        var done=Button(L("common.done"),()=>debugWindow?.Close());
+        done.HorizontalAlignment=HorizontalAlignment.Right;
+        done.Margin=new(22,12,22,12);
+        var footer=new Border { Child=done,BorderBrush=Line,BorderThickness=new(0,1,0,0) };
+        DockPanel.SetDock(footer,Dock.Bottom);
+        pane.Children.Add(footer);
+        pane.Children.Add(viewer);
+        debugWindow.Content=pane;
         root.Children.Add(Text(L("debug.windowTitle"),22,Ink,true));
         void Header(string name)
         {
@@ -84,11 +92,12 @@ sealed partial class RingWindow
         }
         void Toggle(string key,bool value,Action<bool> set,bool enabled=true)
         {
-            var toggle=new CheckBox { Content=L(key),Foreground=Ink,IsChecked=value,IsEnabled=enabled,
-                FontSize=14,Margin=new(0,10,0,4),VerticalContentAlignment=VerticalAlignment.Center };
-            if (strings.TryGetValue(key+".help",out var tip)) toggle.ToolTip=tip;
-            toggle.Click += (_,_) => { set(toggle.IsChecked==true); BuildDebug(); };
-            root.Children.Add(toggle);
+            var toggle=SwitchControl(key,value,enabled);
+            AutomationProperties.SetAutomationId(toggle,key);
+            var row=Pair(Text(L(key)),toggle,6);
+            if (strings.TryGetValue(key+".help",out var tip)) row.ToolTip=tip;
+            toggle.Click+=(_,_)=>{ set(toggle.IsChecked==true); BuildDebug(); };
+            root.Children.Add(row);
         }
         void Usage(string name,double initial,Action<double> write)
         {
@@ -126,9 +135,18 @@ sealed partial class RingWindow
         Usage("debug.used.week",week,v=>week=v);
         Usage("debug.used.fiveHours",hours,v=>hours=v);
         Header("debug.periods.section");
-        Toggle("debug.periods.week",previewBoth || !HasHours || p.Week,v=>Change(()=>p.Week=v),!previewBoth && HasHours && p.Hours);
-        Toggle("debug.periods.fiveHours",previewBoth || HasHours && p.Hours,v=>Change(()=>p.Hours=v),!previewBoth && HasHours && p.Week);
-        Header("debug.window.section");
+        Toggle("debug.periods.week",previewBoth || !HasHours || p.Week,v=>Change(()=>p.Week=v),debug && !previewBoth && p.Hours);
+        Toggle("debug.periods.fiveHours",previewBoth || HasHours && p.Hours,v=>Change(()=>p.Hours=v),debug && !previewBoth && p.Week);
+        var disclosure=Button((showWindowInfo ? "⌄  " : "›  ")+L("debug.window.section"),()=>{
+            showWindowInfo=!showWindowInfo;
+            BuildDebug();
+        });
+        disclosure.Background=Brushes.Transparent;
+        disclosure.HorizontalAlignment=HorizontalAlignment.Left;
+        disclosure.Margin=new(0,10,0,4);
+        root.Children.Add(disclosure);
+        diagnostics=null;
+        if (!showWindowInfo) return;
         var focus = Button(L("focusRing"),() => {
             if (!IsVisible) return;
             Slide(false);
@@ -137,9 +155,25 @@ sealed partial class RingWindow
         });
         focus.IsEnabled = p.Ring;
         focus.HorizontalAlignment = HorizontalAlignment.Left;
-        root.Children.Add(focus);
+        var actions=new WrapPanel();
+        actions.Children.Add(focus);
+        var reset=Button(L("position"),()=>Change(()=>{
+            p.X=p.Y=p.FreeU=p.FreeV=null;
+            p.DisplayId="";
+            fullscreenPoint=null;
+            p.FollowX=1;
+            p.FollowY=0;
+        }));
+        reset.Margin=new(8,0,0,0);
+        actions.Children.Add(reset);
+        var test=Button(L("testNotice"),()=>{
+            if (!Balloon("CodexRing",L("noticeBody"))) MessageBox.Show(L("noticeFailed"));
+        });
+        test.IsEnabled=!smoke && NotificationState()!="notificationsDisabled";
+        test.Margin=new(8,0,0,0);
+        actions.Children.Add(test);
+        root.Children.Add(actions);
         Toggle("debug.window.diagnostics",showDiagnostics,v=>showDiagnostics=v);
-        diagnostics=null;
         if (showDiagnostics)
         {
             diagnostics=new TextBox { IsReadOnly=true,FontFamily=new("Consolas, Microsoft YaHei UI"),FontSize=14,

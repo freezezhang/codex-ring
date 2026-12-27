@@ -18,6 +18,7 @@ sealed partial class RingWindow
     int page, taps;
     StackPanel nav = new(), body = new(), group = new();
     TextBlock? planText, statusText, overlayText, updateText, costText;
+    Button? overlayRetry, checkUpdateButton;
     readonly string[] pages = ["general","appearance","ring","subscription","api","alerts","about"];
     readonly string[] glyphs = ["\uE713","\uE7F4","\uEA3A","\uE9D2","\uE774","\uEA8F","\uE946"];
     readonly string[] colors = ["687991","167BDF","009BC6","16A26A","9054D8","EA811E","536BE3"];
@@ -55,7 +56,7 @@ sealed partial class RingWindow
                 FontFamily = new("Segoe UI, Microsoft YaHei UI"), FontSize = 14 };
             settings.SourceInitialized += (sender,_) => ThemeWindow((Window)sender!);
             settings.Activated += (_, _) => { if (page is 0 or 5) BuildPage(); };
-            settings.Closed += (_, _) => { settings = null; taps = 0; page = 0; };
+            settings.Closed += (_, _) => { settings = null; overlayText = null; overlayRetry = null; taps = 0; page = 0; };
             settings.KeyDown += (_, e) => { if (e.Key == Key.Escape) settings?.Close(); };
             BuildPage();
             settings.Show();
@@ -75,17 +76,23 @@ sealed partial class RingWindow
     void Section(string key)
     {
         var header = Text(L(key),14,Soft,true);
-        header.Margin = new(2,18,0,8);
+        header.Margin = new(10,18,0,9);
         body.Children.Add(header);
+        StartCard();
+    }
+
+    void StartCard(int gap = 0)
+    {
         group = new();
         var card = Box(group,Paper,12,0);
-        card.Padding = new(16,3,16,3);
+        card.Margin = new(0,gap,0,0);
+        card.Padding = new(10,0,10,0);
         card.BorderBrush = Line;
-        card.BorderThickness = new(1);
+        card.BorderThickness = new(Contrast ? 1 : 0);
         body.Children.Add(card);
     }
 
-    void Row(string key, FrameworkElement element)
+    void Row(string key, FrameworkElement element,bool indent=false)
     {
         var label = Text(L(key));
         AutomationProperties.SetAutomationId(element,key);
@@ -93,18 +100,22 @@ sealed partial class RingWindow
         label.TextWrapping = TextWrapping.Wrap;
         label.Margin = new(0,0,12,0);
         var pair = Pair(label,element);
-        pair.MinHeight = 41;
+        pair.MinHeight = 33;
         element.VerticalAlignment = VerticalAlignment.Center;
-        pair.Margin = new(0,3,0,3);
+        pair.Margin = new(indent ? 16 : 0,3,0,3);
         if (strings.TryGetValue(key+".help",out var tip) && !tip.Contains("Mac") && !tip.Contains("macOS"))
-            pair.ToolTip = tip;
+        {
+            pair.ToolTip = L(key+".help");
+            AutomationProperties.SetHelpText(element,L(key+".help"));
+        }
+        if (strings.ContainsKey(key+".hint")) AutomationProperties.SetHelpText(element,L(key+".hint"));
         if (element is not TextBlock && string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(element)))
             System.Windows.Automation.AutomationProperties.SetName(element,L(key));
         if (group.Children.Count > 0) group.Children.Add(new Border { Height = 1, Background = Line });
         group.Children.Add(pair);
     }
 
-    void Switch(string key, bool value, Action<bool> set, bool enabled = true)
+    ToggleButton SwitchControl(string key,bool value,bool enabled)
     {
         var knob = new Border { Width = 16, Height = 16, CornerRadius = new(8),
             Background = Contrast ? value ? SystemColors.HighlightTextBrush : Back : Brushes.White,
@@ -115,27 +126,49 @@ sealed partial class RingWindow
         var b = new ToggleButton { Content=track, Template=Rounded, IsChecked=value, IsEnabled=enabled,
             Cursor=Cursors.Hand, Background=Brushes.Transparent, Padding=new(2,4,2,4),
             Opacity=enabled || Contrast ? 1 : .4 };
-        b.Click += (_,_) => Change(() => set(b.IsChecked==true));
-        System.Windows.Automation.AutomationProperties.SetItemStatus(b,L(value ? "login.enabled" : "login.disabled"));
-        Row(key,b);
+        AutomationProperties.SetItemStatus(b,L(value ? "login.enabled" : "login.disabled"));
+        AutomationProperties.SetName(b,L(key));
+        return b;
     }
 
-    void Pick(string key, string[] labels, int index, Action<int> set)
+    ToggleButton Switch(string key,bool value,Action<bool> set,bool enabled=true,bool indent=false)
     {
-        var b = Button(labels[Math.Max(0,index)]+"   ⌄", () => {});
-        b.MinWidth = 140;
+        var b=SwitchControl(key,value,enabled);
+        b.Click+=(_,_)=>Change(()=>set(b.IsChecked==true));
+        Row(key,b,indent);
+        return b;
+    }
+
+    Button Pick(string key, string[] labels, int index, Action<int> set,bool indent=false,bool draftOnly=false)
+    {
+        var label=labels[Math.Max(0,index)];
+        var content=new StackPanel { Orientation=Orientation.Horizontal };
+        content.Children.Add(Text(label));
+        var arrows=new System.Windows.Shapes.Path { Data=Geometry.Parse("M1,4 L4,1 L7,4 M1,7 L4,10 L7,7"),
+            Stroke=Ink,StrokeThickness=1.3,StrokeLineJoin=PenLineJoin.Round,Width=8,Height=11 };
+        var indicator=Box(arrows,Line,10,5);
+        indicator.Margin=new(10,0,0,0);
+        content.Children.Add(indicator);
+        var b = Button(content, () => {});
+        b.Background=Brushes.Transparent;
+        b.Padding=new(4,2,0,2);
+        AutomationProperties.SetName(b,L(key)+" "+label);
         var menu = new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
             MinWidth = 160, MaxHeight = 370 };
         for (int i = 0; i < labels.Length; i++)
         {
             int choice = i;
             var item = new MenuItem { Header = labels[i], IsChecked = i == index };
-            item.Click += (_, _) => Change(() => set(choice));
+            item.Click += (_, _) => {
+                if (draftOnly) { set(choice); BuildPage(); }
+                else Change(() => set(choice));
+            };
             menu.Items.Add(item);
         }
         ThemeMenu(menu);
         b.Click += (_, _) => menu.IsOpen = true;
-        Row(key,b);
+        Row(key,b,indent);
+        return b;
     }
 
     void Options(string key, int[] values, int current, Action<int> set, string format = "")
@@ -146,11 +179,24 @@ sealed partial class RingWindow
     {
         if (statusText != null) statusText.Text = State;
         if (costText != null) costText.Text = L(costStatus);
-        if (updateText != null) updateText.Text = updateStatus;
-        if (overlayText != null)
+        if (planText!=null) planText.Text=DisplayedPlan+"  ";
+        if (planRefresh!=null) planRefresh.IsEnabled=identityQuery==null && !network.Offline && !debug;
+        if (budgetHint!=null) budgetHint.Text=BudgetPrompt;
+        if (updateText != null && checkUpdateButton != null)
         {
-            overlayText.Text = L(OverlayStatus);
-            overlayText.ToolTip = L(overlayError ? "overlay.pressFailed" : "overlay.controlMissing");
+            updateText.Text = updateStatus;
+            updateText.ToolTip = updateStatus;
+            updateText.Visibility = updateStatus.Length==0 ? Visibility.Collapsed : Visibility.Visible;
+            checkUpdateButton.Content = UpdateActionLabel;
+            checkUpdateButton.IsEnabled = !checking;
+        }
+        if (overlayText != null && overlayRetry != null)
+        {
+            var status = OverlayStatus;
+            bool enabled = status == "login.enabled";
+            overlayText.Text = L(status);
+            overlayText.ToolTip = enabled ? null : L(overlayError ? "overlay.pressFailed" : "overlay.controlMissing");
+            overlayRetry.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
         }
     }
 
@@ -167,18 +213,10 @@ sealed partial class RingWindow
         settings.Title = L("settings.windowTitle");
         var root = new DockPanel { Background = Back };
         settings.Content = root;
-        var sidebar = new DockPanel { Width = 196, Background = Paper, LastChildFill = true };
+        var sidebar = new DockPanel { Width=184, Background=Paper };
         root.Children.Add(sidebar);
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(18,22,0,24) };
-        brand.Children.Add(new Image { Source = Icon, Width = 34, Height = 34 });
-        brand.Children.Add(Text("  CodexRing",18,Ink,true));
-        DockPanel.SetDock(brand,Dock.Top);
-        sidebar.Children.Add(brand);
-        var done = Button(L("common.done"),() => settings?.Close(),true);
-        done.Margin = new(16);
-        DockPanel.SetDock(done,Dock.Bottom);
-        sidebar.Children.Add(done);
-        nav = new() { Margin = new(10,0,10,0) };
+        root.Children.Add(new Border { Width=1,Background=Line });
+        nav = new() { Margin=new(10,12,10,0) };
         sidebar.Children.Add(nav);
         for (int i = 0; i < pages.Length; i++)
         {
@@ -186,149 +224,104 @@ sealed partial class RingWindow
             var link = new StackPanel { Orientation = Orientation.Horizontal };
             var icon = Text(glyphs[i],15,Brushes.White);
             icon.FontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-            link.Children.Add(Box(icon,B(dark && i==0 ? "767676" : colors[i]),6,6));
-            link.Children.Add(Text("   " + L("settings.page."+pages[i]),15,page == i ? Accent : Ink,page == i));
+            var tile=Box(icon,B(dark && i==0 ? "767676" : colors[i]),6,0);
+            tile.Width=tile.Height=26;
+            icon.HorizontalAlignment=HorizontalAlignment.Center;
+            link.Children.Add(tile);
+            link.Children.Add(Text("   " + L("settings.page."+pages[i]),14,Ink,page == i));
             var b = Button(link, () => { page = idx; taps = 0; BuildPage(); });
             AutomationProperties.SetName(b,L("settings.page."+pages[i]));
             AutomationProperties.SetAutomationId(b,"nav."+pages[i]);
             b.HorizontalContentAlignment = HorizontalAlignment.Left;
             b.Background = page == i ? Tint : Brushes.Transparent;
+            b.Padding=new(5,4,5,4);
             b.Margin = new(0,2,0,2);
             nav.Children.Add(b);
         }
-        body = new() { Margin = new(26,20,26,22) };
+        var pane=new DockPanel();
+        root.Children.Add(pane);
+        var title=Text(L("settings.page."+pages[page]),22,Ink,true);
+        title.Margin=new(24,22,24,12);
+        DockPanel.SetDock(title,Dock.Top);
+        pane.Children.Add(title);
+        var done=Button(L("common.done"),()=>settings?.Close());
+        done.IsDefault=true;
+        done.HorizontalAlignment=HorizontalAlignment.Right;
+        done.Margin=new(24,14,24,14);
+        var footer=new Border { BorderBrush=Line,BorderThickness=new(0,1,0,0),Child=done };
+        DockPanel.SetDock(footer,Dock.Bottom);
+        pane.Children.Add(footer);
+        body = new() { Margin = new(20,0,20,18) };
         scroll = new() { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         ThemeScroll(scroll);
-        root.Children.Add(scroll);
+        pane.Children.Add(scroll);
         scroll.ScrollToVerticalOffset(offset);
-        body.Children.Add(Text(L("settings.page."+pages[page]),25,Ink,true));
         planText = statusText = costText = overlayText = updateText = null;
+        overlayRetry = checkUpdateButton = planRefresh = null;
+        budgetHint=null;
         switch (page)
         {
             case 0:
-                var summary = new StackPanel();
-                var heading = Pair(Text(L("panel.subscription"),15,Ink,true), Text(Plan,14,Accent,true));
-                summary.Children.Add(heading);
-                foreach (var q in Live)
-                {
-                    summary.Children.Add(Pair(Text(Period(q)+"  ·  "+Metric+" "+Percent(q),14,Ink,true),
-                        Text(q.Reset is {} d ? L("reset.at",Beijing(d)) : L("reset.timeMissing"),13,Soft),10));
-                    summary.Children.Add(Meter(Value(q),q.Used!.Value));
-                }
-                if (Live.Length == 0) summary.Children.Add(Text(State,14,Soft));
-                var overview = Box(summary,Paper,12,16);
-                overview.Margin = new(0,16,0,0);
-                body.Children.Add(overview);
                 Section("settings.startup.section");
                 string startup = smoke ? "login.disabled" : StartupState();
                 p.Login = startup is "loginRegistered" or "loginBlocked";
                 Switch("settings.startup.launchAtLogin",p.Login,Login);
                 SystemRows(startup,"startupApps","startupapps");
+                Section("settings.language.section");
                 Pick("settings.language.picker",[L("settings.language.system"),"English","简体中文","繁體中文","日本語","한국어"],
                     Array.IndexOf(codes,p.Language),i => { p.Language = codes[i]; Translate(); });
                 Section("settings.refresh.section");
                 Options("settings.refresh.interval",[1,2,5],p.Minutes,n => { p.Minutes = n; next = Now.AddMinutes(n); },"unit.minutes");
-                Row("settings.quota.status",statusText = Text(State,14,Accent));
-                Pool();
-                Row("panel.refresh",Button(L("menu.refreshNow"),ManualRefresh));
+                QuotaStatusCard();
                 break;
             case 1:
-                Section("settings.page.appearance");
+                Section("appearanceSection");
                 Switch("settings.ring.show",p.Ring,v => p.Ring = v);
                 Switch("tray",p.Tray,v => p.Tray = v);
-                Switch("number",p.Number,v => p.Number = v,p.Tray);
-                Pick("settings.metric.picker",[L("settings.metric.remaining"),L("settings.metric.used")],p.Used ? 1 : 0,i => p.Used = i == 1);
+                Switch("number",p.Number,v => p.Number = v);
+                Segments("settings.metric.picker",[L("settings.metric.remaining"),L("settings.metric.used")],p.Used ? 1 : 0,i => p.Used = i == 1);
                 Pick("settings.theme.picker",[L("theme.system"),L("theme.light"),L("theme.dark")],p.Theme,i => p.Theme = i);
-                Row("position",Button(L("position"),() => Change(() => {
-                    p.X = p.Y = p.FreeU = p.FreeV = null; p.DisplayId = ""; fullscreenPoint = null; p.FollowX = 1; p.FollowY = 0;
-                })));
                 break;
             case 2:
                 Section("settings.ring.section");
                 Switch("period.week.quota",!HasHours || p.Week,v => p.Week = v,HasHours && p.Hours);
                 Switch("period.fiveHours.quota",HasHours && p.Hours,v => p.Hours = v,HasHours && p.Week);
                 if (Selected.Length > 1)
-                    Pick("settings.ring.center",[L("period.week.short"),L("period.fiveHours.short"),L("settings.ring.center.lower")],p.Center,i => p.Center = i);
+                    Segments("settings.ring.center",[L("period.week.short"),L("period.fiveHours.short"),L("settings.ring.center.lower")],p.Center,i => p.Center = i);
                 else
-                    Row("settings.ring.center", Text(L("settings.ring.center.automatic",Period(Selected[0])),14,Soft));
+                    Row("settings.ring.center", Text(L("settings.ring.center.automatic",L(Selected[0].Minutes==300 ? "period.fiveHours.quota":"period.week.quota")),14,Soft));
                 int[] sizes = [26,32,56,64,76];
                 Pick("settings.ring.size",new[] { "avatar","tiny","small","compact","large" }
                     .Select(k => L("settings.ring.size."+k)).ToArray(), Array.IndexOf(sizes,p.Size), i => p.Size = sizes[i]);
-                Switch("menu.pin",p.Locked || p.Overlay,v => p.Locked = v,!p.Overlay);
-                Switch("settings.ring.autoHide",p.AutoHide,v => p.AutoHide = v,!p.Follow && !p.Overlay);
+                Switch("settings.ring.autoHide",p.AutoHide,v => p.AutoHide = v);
                 Switch("settings.ring.animations",p.Motion,v => p.Motion = v);
-                Section("Codex");
                 Switch("settings.ring.follow",p.Follow,v => p.Follow = v,!p.Overlay);
-                Switch("settings.ring.hideWithoutCodex",p.HideMissing,v => p.HideMissing = v,p.Follow && !p.Overlay);
+                Switch("settings.ring.hideWithoutCodex",p.HideMissing,v => p.HideMissing = v,p.Follow || p.Overlay,indent:true);
                 Switch("settings.ring.overlay",p.Overlay,v => p.Overlay = v);
                 if (p.Overlay)
                 {
                     overlayText = Text("",14,Soft);
-                    overlayText.ToolTip = L("overlay.controlMissing");
-                    Row("settings.ring.overlay.status",overlayText);
-                    var retry = Button(L("retryOverlay"),RetryOverlay);
-                    retry.HorizontalAlignment = HorizontalAlignment.Left;
-                    retry.Margin = new(16,0,0,10);
-                    group.Children.Add(retry);
+                    Row("settings.ring.overlay.status",overlayText,indent:true);
+                    overlayRetry = Button(L("retryOverlay"),RetryOverlay);
+                    overlayRetry.HorizontalAlignment = HorizontalAlignment.Left;
+                    overlayRetry.Margin = new(16,0,0,10);
+                    group.Children.Add(overlayRetry);
                 }
                 break;
             case 3:
                 Section("settings.panel.section");
-                Pool();
                 Switch("settings.panel.pace",p.Pace,v => p.Pace = v);
                 Pick("settings.panel.workDays",[L("schedule.automatic"),..Enumerable.Range(4,4).Select(v => L("schedule.days",v))],
                     p.Days == 0 ? 0 : p.Days-3, i => p.Days = i == 0 ? 0 : i+3);
                 Pick("settings.panel.ticks",[L("tick.hidden"),L("tick.subtle"),L("tick.highContrast")],p.Ticks,i => p.Ticks = i);
+                QuotaStatusCard();
                 break;
             case 4: ApiPage(); break;
             case 5:
-                Section("settings.alerts.section");
-                Switch("settings.alerts.toggle",p.Alerts,v => p.Alerts = v);
-                if (p.Alerts)
-                {
-                    var state = NotificationState();
-                    SystemRows(state,"settings.alerts.notificationSettings","notifications");
-                    var test = Button(L("testNotice"),() => {
-                        if (!Balloon("CodexRing",L("noticeBody"))) MessageBox.Show(L("noticeFailed"));
-                    });
-                    test.IsEnabled = !smoke && state != "notificationsDisabled";
-                    test.HorizontalAlignment = HorizontalAlignment.Left;
-                    test.Margin = new(16,0,0,10);
-                    group.Children.Add(test);
-                }
-                Switch("settings.alerts.low",p.Low,v => p.Low = v,p.Alerts);
-                if (p.Alerts && p.Low) Row("settings.alerts.low.threshold",Text("10%   /   5%   /   1%",14,Soft));
-                Switch("settings.alerts.prediction",p.Prediction,v => p.Prediction = v,p.Alerts);
-                if (p.Alerts && p.Prediction) Options("settings.alerts.prediction.lead",[15,30,60,120],p.Lead,n => p.Lead = n,"unit.minutes");
-                Switch("settings.alerts.restored",p.Restored,v => p.Restored = v,p.Alerts);
-                Switch("alert.card.title",p.Expiry,v => p.Expiry = v,p.Alerts);
-                if (p.Alerts && p.Expiry) Options("settings.alerts.prediction.lead",Enumerable.Range(1,30).ToArray(),p.CardLead,n => p.CardLead = n,"duration.days");
-                Switch("settings.alerts.confetti",p.Confetti,v => { p.Confetti = v; if (!v) DismissCelebration(); });
-                var preview = Button(L("settings.alerts.confetti.preview"),Celebrate);
-                preview.IsEnabled = SystemParameters.ClientAreaAnimation && !debug;
-                if (!preview.IsEnabled)
-                {
-                    preview.ToolTip = L(debug ? "status.debug" : "motionOff");
-                    ToolTipService.SetShowOnDisabled(preview,true);
-                }
-                Row("settings.alerts.confetti.preview",preview);
+                AlertSettings();
                 break;
             case 6:
-                Section("about.windowTitle");
-                var logo = Button(new Image { Source = Icon, Width = 56, Height = 56 }, () => {
-                    if (++taps >= 5) { taps=0; ShowDebug(); }
-                });
-                logo.Background = Brushes.Transparent;
-                logo.ToolTip = L("about.icon.a11y");
-                System.Windows.Automation.AutomationProperties.SetName(logo,L("about.icon.a11y"));
-                Row("CodexRing  ·  " + L("about.version",Version) + "  Windows",logo);
-                Row("about.projectHome",Button("freezezhang/codex-ring  ↗",() => Browse("")));
-                Section("updates.section");
-                Switch("updates.automaticCheck",p.Updates,v => p.Updates = v);
-                if (Updates.PublicKey != null)
-                    Switch("updates.automaticInstall",p.Install,v => p.Install = v,p.Updates);
-                updateText = Text(updateStatus);
-                group.Children.Add(Pair(updateText,Button(L("updates.check"),() => _ = CheckUpdates(true)),8));
+                AboutPage();
                 break;
         }
         UpdateStatus();
@@ -338,6 +331,88 @@ sealed partial class RingWindow
                 c.IsEnabled && AutomationProperties.GetAutomationId(c)==focusId);
             if (replacement!=null) replacement.Focus();
         }
+    }
+
+    void QuotaStatusCard()
+    {
+        bool showStatus=Invalid || Live.Length==0;
+        if (!showStatus && data.Pools.Count<=1 && Snapshot.Normalize(p.Pool)=="") return;
+        StartCard(12);
+        if (showStatus) Row("settings.quota.status",statusText=Text(State,14,Soft));
+        Pool();
+    }
+
+    void Segments(string key,string[] labels,int selected,Action<int> set)
+    {
+        var choices=new UniformGrid { Rows=1 };
+        for (int i=0;i<labels.Length;i++)
+        {
+            int choice=i;
+            bool active=i==selected;
+            var option=new RadioButton {
+                Content=labels[i],Template=Rounded,GroupName=key,IsChecked=active,Cursor=Cursors.Hand,
+                MinWidth=60,Padding=new(8,3,8,3),HorizontalContentAlignment=HorizontalAlignment.Center,
+                Background=active ? Contrast ? SystemColors.HighlightBrush : dark ? B("606060") : Paper : Brushes.Transparent,
+                Foreground=active && Contrast ? SystemColors.HighlightTextBrush : Ink,
+                FontWeight=active ? FontWeights.SemiBold : FontWeights.Normal };
+            AutomationProperties.SetAutomationId(option,key+"."+i);
+            AutomationProperties.SetName(option,labels[i]);
+            option.Checked+=(_,_)=>{ if (choice!=selected) Change(()=>set(choice)); };
+            choices.Children.Add(option);
+        }
+        var control=Box(choices,Line,7,1);
+        Row(key,control);
+    }
+
+    void AlertSettings()
+    {
+        Section("settings.alerts.section");
+        Switch("settings.alerts.toggle",p.Alerts,v=>p.Alerts=v);
+        SystemRows(NotificationState(),"settings.alerts.notificationSettings","notifications");
+        if (p.Alerts)
+        {
+            Switch("settings.alerts.low",p.Low,v=>p.Low=v);
+            if (p.Low) Row("settings.alerts.low.threshold",Text("10% / 5% / 1%",14,Soft),true);
+            Switch("settings.alerts.prediction",p.Prediction,v=>p.Prediction=v);
+            if (p.Prediction)
+            {
+                int[] times=[15,30,60,120];
+                Pick("settings.alerts.prediction.lead",times.Select(t=>t<60 ? L("unit.minutes",t) : L("unit.hours",t/60)).ToArray(),
+                    Array.IndexOf(times,p.Lead),i=>p.Lead=times[i],true);
+            }
+            Switch("settings.alerts.restored",p.Restored,v=>p.Restored=v);
+            Switch("alert.card.title",p.Expiry,v=>p.Expiry=v);
+            if (p.Expiry)
+            {
+                var controls=new StackPanel { Orientation=Orientation.Horizontal };
+                void Step(int delta,string text)
+                {
+                    var b=Button(text,()=>Change(()=>p.CardLead=Math.Clamp(p.CardLead+delta,1,30)));
+                    b.IsEnabled=p.CardLead+delta is >=1 and <=30;
+                    b.Opacity=b.IsEnabled || Contrast ? 1 : .4;
+                    b.Margin=new(3,0,0,0);
+                    b.Padding=new(8,2,8,2);
+                    AutomationProperties.SetAutomationId(b,delta>0 ? "card.plus":"card.minus");
+                    AutomationProperties.SetName(b,L("settings.alerts.card.days",Math.Clamp(p.CardLead+delta,1,30)));
+                    controls.Children.Add(b);
+                }
+                Step(-1,"−");
+                Step(1,"+");
+                Row(L("settings.alerts.card.days",p.CardLead),controls,true);
+            }
+        }
+        Switch("settings.alerts.confetti",p.Confetti,v=>{p.Confetti=v; if (!v) DismissCelebration();});
+        if (!p.Confetti) return;
+        var preview=Button(L("settings.alerts.confetti.preview"),Celebrate);
+        preview.IsEnabled=SystemParameters.ClientAreaAnimation && !debug;
+        if (!preview.IsEnabled)
+        {
+            preview.ToolTip=L(debug ? "status.debug" : "motionOff");
+            ToolTipService.SetShowOnDisabled(preview,true);
+        }
+        preview.HorizontalAlignment=HorizontalAlignment.Left;
+        preview.Margin=new(16,0,0,10);
+        group.Children.Add(preview);
     }
 
     void Pool()

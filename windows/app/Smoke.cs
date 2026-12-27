@@ -108,15 +108,24 @@ sealed partial class RingWindow
                     BuildPage();
                     SavePreview((FrameworkElement)settings!.Content,"settings-dark-"+pages[page]);
                 }
+                if (SupportsInstall)
+                {
+                    var before=(p.Updates,p.Install);
+                    p.Updates=p.Install=true;
+                    page=6;
+                    BuildPage();
+                    SavePreview((FrameworkElement)settings!.Content,"settings-updates-on");
+                    (p.Updates,p.Install)=before;
+                }
                 p.Theme=1;
                 SetTheme();
                 page=6;
                 BuildPage();
             }
             page = 6;
-            showDiagnostics = true;
+            showWindowInfo = showDiagnostics = true;
             ShowDebug();
-            Check(Descendants<Slider>(debugWindow!).Count()==2 && Descendants<CheckBox>(debugWindow!).Count()==5 &&
+            Check(Descendants<Slider>(debugWindow!).Count()==2 && Descendants<System.Windows.Controls.Primitives.ToggleButton>(debugWindow!).Count()==5 &&
                 Descendants<TextBox>(debugWindow!).Count()==3,"D03 debug controls");
             Check(debugWindow?.IsVisible == true && !DiagnosticText().Contains("example.com"),"D03 separate diagnostics");
             SavePreview((FrameworkElement)debugWindow!.Content,"debug");
@@ -273,7 +282,7 @@ sealed partial class RingWindow
         hasKey = false;
         page = 4;
         BuildPage();
-        draft!.Day.SelectedIndex = 27;
+        draft!.Day = 28;
         draft.Project.Text = "proj_fixture";
         draft.Budget.Text = "80";
         var reader = CommitCosts(false);
@@ -290,7 +299,7 @@ sealed partial class RingWindow
         Settings();
         page = 4;
         BuildPage();
-        if (draft.Password.Password != "local-fixture" || draft.Day.SelectedIndex != 27 ||
+        if (draft.Password.Password != "local-fixture" || draft.Day != 28 ||
             draft.Project.Text != "proj_fixture" || draft.Budget.Text != "80")
             throw new InvalidOperationException("Lost API draft");
         fixture.Fail = true;

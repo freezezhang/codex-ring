@@ -180,9 +180,23 @@ sealed partial class RingWindow
         finally { DestroyIcon(handle); }
     }
 
-    string HoverText() => (debug ? L("a11y.debugPrefix") : "") + (Invalid ? State :
-        string.Join("\n",Slots.Select(q => L("hover.periodStatus",Period(q),q.Used == null ? SlotStatus(q) :
-            Metric+" "+Percent(q)+"  ·  "+ResetText(q)))));
+    string OverlayHint => !p.Overlay || currentHost==IntPtr.Zero ? "" : OverlayStatus switch
+    {
+        "controlMissing" => "\n"+L("overlay.controlMissing"),
+        "pressFailed" => "\n"+L("overlay.pressFailed"),
+        "accessMissing" => "\n"+L("accessMissing"),
+        _ => ""
+    };
+
+    string HoverText()
+    {
+        string text=(debug ? L("a11y.debugPrefix") : "") + (Invalid ? State :
+            string.Join("\n",Slots.Select(q=>L("hover.periodStatus",Period(q),q.Used==null ? SlotStatus(q) :
+                Metric+" "+Percent(q)+" · "+ResetText(q)))));
+        if (p.Center==2 && Selected.Length==2 && FocusRow is {} focus)
+            text+="\n"+L("ring.hover.center",Period(focus));
+        return text+OverlayHint;
+    }
 
     string RingDescription(Quota[] rows,Quota? center)
     {
@@ -196,7 +210,7 @@ sealed partial class RingWindow
         if (!Invalid && data.Count>0 && data.Select(p.Pool).Length>0)
             text += " "+L("panel.card.a11y",data.CountKnown ? L("cards.available",data.Count) : L("cards.countUnknown"))+
                 " "+string.Join(", ",data.Cards.Select(Beijing));
-        return text;
+        return text+OverlayHint;
     }
 
     void Draw()
@@ -267,5 +281,9 @@ sealed partial class RingWindow
         hover.Content = HoverText();
         UpdateTray(rows);
         System.Windows.Automation.AutomationProperties.SetName(face,RingDescription(rows,center));
+        var help=overlayActive ? L("ring.help.overlay") : L("ring.help.quotaPanel")+" "+
+            L(p.Overlay ? "ring.help.overlayLocked" : p.Locked ? "ring.help.locked" :
+                host!=null ? "ring.help.follow" : "ring.help.free");
+        System.Windows.Automation.AutomationProperties.SetHelpText(face,help);
     }
 }

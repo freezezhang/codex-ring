@@ -44,11 +44,12 @@ try {
     Test-FixtureLaunch '--exercise-rollback 1.2.4' 13
     Test-FixtureLaunch '--verify-upgrade 1.2.3' 0
     if ((Get-FileHash -LiteralPath $current).Hash -ne $before) { throw 'Failed rollback' }
-    Test-FixtureLaunch '--exercise-upgrade 1.2.4' 0
+    Test-FixtureLaunch '--check-package 1.2.3 mismatched-key' 2
+    Test-FixtureLaunch '--exercise-auto 1.2.4' 0
     Test-FixtureLaunch '--verify-upgrade 1.2.4' 0
     if ((Get-FileHash -LiteralPath $current).Hash -ne $after -or
         (Get-FileHash -LiteralPath "$current.previous").Hash -ne $before) { throw 'Unexpected executable or backup' }
-    "Upgrade, restart, preference retention and rejection tests passed in $work"
+    "Automatic check, download, upgrade, restart, preference retention and rejection tests passed in $work"
 }
 finally {
     if ($signer) { $signer.Dispose() }

@@ -1,16 +1,19 @@
 # Offline packaging only. The optional signer belongs to the caller.
-param([System.Security.Cryptography.ECDsa]$Signer, [switch]$Rehearsal)
+param([System.Security.Cryptography.ECDsa]$Signer, [switch]$Rehearsal, [switch]$LocalSigner)
 $ErrorActionPreference = 'Stop'
-if ($Rehearsal -and $Signer) { throw 'Do not combine a signing key and rehearsal mode.' }
+if (($Rehearsal -and ($Signer -or $LocalSigner)) -or ($Signer -and $LocalSigner)) {
+    throw 'Select only one signing mode.'
+}
 $root = Split-Path $PSScriptRoot
 $version = (Get-Content -LiteralPath (Join-Path $root 'VERSION') -Raw).Trim()
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a three-part version' }
-$mode = if ($Rehearsal) { 'rehearsal' } elseif ($Signer) { 'signed' } else { 'preview' }
+$mode = if ($Rehearsal) { 'rehearsal' } elseif ($Signer -or $LocalSigner) { 'signed' } else { 'preview' }
 $work = Join-Path $root ('build\packages\' + $mode + '-' + [Guid]::NewGuid().ToString('N'))
 $dist = Join-Path $work 'dist'
 New-Item -ItemType Directory -Path $dist | Out-Null
 $priorKey = $env:WindowsUpdatePublicKey
 try {
+    if ($LocalSigner) { $Signer = & "$PSScriptRoot\local-signer.ps1" }
     if ($Rehearsal) {
         $Signer = [Security.Cryptography.ECDsa]::Create()
         $Signer.KeySize = 256
@@ -41,5 +44,5 @@ try {
 }
 finally {
     $env:WindowsUpdatePublicKey = $priorKey
-    if ($Rehearsal -and $Signer) { $Signer.Dispose() }
+    if (($Rehearsal -or $LocalSigner) -and $Signer) { $Signer.Dispose() }
 }

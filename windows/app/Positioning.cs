@@ -20,6 +20,8 @@ sealed partial class RingWindow
     struct Bounds { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,uint command);
     [DllImport("user32.dll",EntryPoint="GetWindowLongPtrW")] static extern IntPtr GetWindowStyle(IntPtr hwnd,int index);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr insertAfter,
+        int x,int y,int width,int height,uint flags);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Bounds rect);
@@ -129,7 +131,7 @@ sealed partial class RingWindow
         Move(TranslateTransform.YProperty,y);
     }
 
-    bool CanTuck => edge >= 0 && p.AutoHide && !p.Follow && !p.Overlay && !moving &&
+    bool CanTuck => edge >= 0 && p.AutoHide && host==null && !p.Overlay && !moving &&
         !menuOpen && panel == null && settings == null && debugWindow == null && !face.IsMouseOver && !face.IsKeyboardFocusWithin && IsVisible;
 
     void ScheduleTuck()
@@ -311,6 +313,7 @@ sealed partial class RingWindow
     {
         if (moving || smoke) return;
         PositionOnHost(p.Ring && (p.Follow || p.Overlay) ? FindHost() : IntPtr.Zero);
+        ReportTracking();
     }
 
     void PositionOnHost(IntPtr h)
@@ -325,6 +328,7 @@ sealed partial class RingWindow
         }
         currentHost = h;
         host = null;
+        bool fullScreenHost=false;
         if (h != IntPtr.Zero && GetWindowRect(h,out var b))
         {
             var dpi = VisualTreeHelper.GetDpi(this);
@@ -344,6 +348,7 @@ sealed partial class RingWindow
                 probe = 0;
             }
             var screen = Forms.Screen.FromHandle(h).Bounds;
+            fullScreenHost=CoversScreen(b,screen) && !(IsZoomed(h) && ((long)GetWindowStyle(h,-16)&0x00C00000)!=0);
             var viewport = LogicalArea(screen,dpi);
             var visible = Rect.Intersect(host.Value,viewport);
             if (visible.IsEmpty || visible.Width < Width || visible.Height < Height)
@@ -389,8 +394,42 @@ sealed partial class RingWindow
             Left = side switch { 0 => a.Left+gap, 1 => a.Right-Width-gap, _ => x };
             Top = side switch { 2 => a.Top+gap, 3 => a.Bottom-Height-gap, _ => y };
         }
+        // Keep a followed ring in Codex's z-order band. Free rings remain floating.
+        bool floating=host==null || fullScreenHost || ((long)GetWindowStyle(h,-20)&8)!=0;
+        if (Topmost!=floating) Topmost=floating;
         if (!IsVisible) Show();
+        if (host!=null && !moving && !fullScreenHost) OrderAboveHost(h);
         ScheduleTuck();
+    }
+
+    void OrderAboveHost(IntPtr h)
+    {
+        const uint previousWindow=3, noSize=1, noMove=2, noActivate=16, noOwnerOrder=512;
+        var ring=new WindowInteropHelper(this).Handle;
+        var previous=GetWindow(h,previousWindow);
+        if (previous==ring || !IsWindowVisible(h) || IsIconic(h)) return;
+        // HWND_TOP keeps a normal window below the topmost band.
+        if (!Topmost && previous!=IntPtr.Zero && ((long)GetWindowStyle(previous,-20)&8)!=0)
+            previous=IntPtr.Zero;
+        SetWindowPos(ring,previous,0,0,0,0,noSize|noMove|noActivate|noOwnerOrder);
+    }
+
+    // Optional startup diagnostics reflect the actual running ring. Never emit UI text.
+    bool reportTracking;
+    int trackingSamples;
+    void ReportTracking()
+    {
+        if (!reportTracking || ++trackingSamples%5!=0) return;
+        double error=-1;
+        if (IsVisible && overlayActive && usageOffset is {} offset)
+        {
+            var dpi=VisualTreeHelper.GetDpi(this);
+            var center=PointToScreen(new Point(Width/2,Height/2));
+            error=(center-new Point((frameOrigin.X+offset.X+13)*dpi.DpiScaleX,
+                (frameOrigin.Y+offset.Y+13)*dpi.DpiScaleY)).Length;
+        }
+        Console.Error.WriteLine($"overlay={OverlayStatus} visible={IsVisible} size={Width} centerErrorPx={error:0.##} cacheHits={cacheHits} failures={probeFailures}");
+        if (trackingSamples>=60) reportTracking=false;
     }
 
     static bool UsageName(string name) => name.Trim().ToLowerInvariant() is
@@ -398,8 +437,11 @@ sealed partial class RingWindow
 
     static bool OwnedBy(AutomationElement element,IntPtr hwnd)
     {
+        // The packaged Windows client nests its footer button 20 levels deep.
+        // Bound the walk, but still require the exact native window.
+        const int maxDepth=64;
         int depth = 0;
-        for (AutomationElement? at=element; at!=null && depth++<16; at=TreeWalker.RawViewWalker.GetParent(at))
+        for (AutomationElement? at=element; at!=null && depth++<maxDepth; at=TreeWalker.RawViewWalker.GetParent(at))
         {
             int handle=at.Current.NativeWindowHandle;
             if (handle==hwnd.ToInt64()) return true;
@@ -408,15 +450,27 @@ sealed partial class RingWindow
         return false;
     }
 
-    static (InvokePattern Invoke,Point Offset)? Validate(AutomationElement element,IntPtr window,Bounds b,DpiScale dpi)
+    static (Action Press,Point Offset)? Validate(AutomationElement element,IntPtr window,Bounds b,DpiScale dpi)
     {
         var info = element.Current;
         if (info.ControlType!=ControlType.Button || !UsageName(info.Name) || !info.IsEnabled || info.IsOffscreen)
             return null;
         var rect = info.BoundingRectangle;
-        if (!EligibleControl(rect,b,dpi) || !OwnedBy(element,window) ||
-            !element.TryGetCurrentPattern(InvokePattern.Pattern,out var pattern)) return null;
-        return ((InvokePattern)pattern,new Point((rect.Left+rect.Width/2-b.Left)/dpi.DpiScaleX-13,
+        if (!EligibleControl(rect,b,dpi) || !OwnedBy(element,window)) return null;
+        // Chromium exposes popup buttons through ExpandCollapse alone on some builds.
+        // Choose one action. A retry could immediately dismiss the native menu.
+        Action press;
+        if (element.TryGetCurrentPattern(InvokePattern.Pattern,out var pattern))
+            press=((InvokePattern)pattern).Invoke;
+        else if (element.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out var popup))
+        {
+            var menu=(ExpandCollapsePattern)popup;
+            var state=menu.Current.ExpandCollapseState;
+            if (state==ExpandCollapseState.LeafNode) return null;
+            press=state==ExpandCollapseState.Expanded ? menu.Collapse : menu.Expand;
+        }
+        else return null;
+        return (press,new Point((rect.Left+rect.Width/2-b.Left)/dpi.DpiScaleX-13,
             (rect.Top+rect.Height/2-b.Top)/dpi.DpiScaleY-13));
     }
 
@@ -439,11 +493,17 @@ sealed partial class RingWindow
         foreach (double y in smoke ? Array.Empty<double>() : new double[]{80,104,56})
         {
             var point=new Point(bounds.Left+28*dpi.DpiScaleX,bounds.Bottom-y*dpi.DpiScaleY);
-            var item=AutomationElement.FromPoint(point);
+            AutomationElement? item;
+            try { item=AutomationElement.FromPoint(point); }
+            catch (ElementNotAvailableException) { continue; }
             for (int depth=0;item!=null && depth<4;depth++)
             {
-                if (Validate(item,hwnd,bounds,dpi) is {} match) return (item,match.Offset);
-                item=TreeWalker.ControlViewWalker.GetParent(item);
+                try
+                {
+                    if (Validate(item,hwnd,bounds,dpi) is {} match) return (item,match.Offset);
+                    item=TreeWalker.ControlViewWalker.GetParent(item);
+                }
+                catch (ElementNotAvailableException) { break; }
             }
         }
         System.Threading.Interlocked.Increment(ref fullScans);
@@ -533,7 +593,7 @@ sealed partial class RingWindow
                     Math.Abs(screenCenter.X-b.Left-(match.Offset.X+13)*dpi.DpiScaleX)>2 ||
                     Math.Abs(screenCenter.Y-b.Top-(match.Offset.Y+13)*dpi.DpiScaleY)>2)
                     throw new InvalidOperationException();
-                if (!stop.IsCancellationRequested && generation==hostGeneration && p.Overlay) match.Invoke.Invoke();
+                if (!stop.IsCancellationRequested && generation==hostGeneration && p.Overlay) match.Press();
             });
         }
         catch (Exception)

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using CodexRing;
@@ -13,6 +15,31 @@ static class ParityTests
         protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request,
             System.Threading.CancellationToken token) => Task.FromResult(new System.Net.Http.HttpResponseMessage(
                 System.Net.HttpStatusCode.ServiceUnavailable));
+    }
+
+    sealed class Limited(string tag,bool package,bool signed) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,System.Threading.CancellationToken token)
+        {
+            var result=new HttpResponseMessage(HttpStatusCode.Found);
+            var uri=request.RequestUri!;
+            if (uri.Host=="api.github.com")
+            {
+                result.StatusCode=HttpStatusCode.Forbidden;
+                result.Headers.Add("X-RateLimit-Remaining","0");
+            }
+            else if (uri.AbsoluteUri=="https://github.com/freezezhang/codex-ring/releases/latest")
+                result.Headers.Location=new Uri("https://github.com/freezezhang/codex-ring/releases/tag/"+tag);
+            else if (request.Method==HttpMethod.Head &&
+                uri.AbsolutePath.StartsWith("/freezezhang/codex-ring/releases/download/v1.2.4/CodexRing-1.2.4-Windows-x64.exe"))
+            {
+                if (package && (signed || !uri.AbsolutePath.EndsWith(".sig")))
+                    result.Headers.Location=new Uri("https://release-assets.githubusercontent.com/download");
+                else result.StatusCode=HttpStatusCode.NotFound;
+            }
+            else throw new InvalidOperationException("Unexpected network request");
+            return Task.FromResult(result);
+        }
     }
 
     public static async Task Run(Action<string,bool> expect)
@@ -80,6 +107,23 @@ static class ParityTests
             Candidate(asset.Replace("x64","arm64"))==null && Candidate("CodexRing.dmg")==null &&
             Candidate("CodexRing-1.2.3-Windows-x64.exe","v1.2.3")==null &&
             Candidate("CodexRing-1.1.1-Windows-x64.exe","v1.1.1")==null);
+        var signed = Candidate(asset)!;
+        expect("R02 install policy", Updates.ShouldInstall(signed,true,true,true) &&
+            !Updates.ShouldInstall(null,true,true,true) && !Updates.ShouldInstall(signed,false,true,true) &&
+            !Updates.ShouldInstall(signed,true,false,true) && !Updates.ShouldInstall(signed,true,true,false) &&
+            !Updates.ShouldInstall(signed with { Signed=false },true,true,true));
+        expect("R02 installed names", Updates.AppFilename("CodexRing.exe") && Updates.AppFilename(asset) &&
+            !Updates.AppFilename("dotnet.exe") && !Updates.AppFilename("CodexRing-test-Windows-x64.exe"));
+        async Task<Updates.Release?> LimitedLatest(string tag,bool package=true,bool signed=true)
+        {
+            using var client=new HttpClient(new Limited(tag,package,signed));
+            return await Updates.Latest(client,installed,default);
+        }
+        expect("R01 rate limit fallback", await LimitedLatest("v1.2.4") is { Signed:true } &&
+            await LimitedLatest("v1.2.4",true,false) is {Signed:false} && await LimitedLatest("v1.2.4",false)==null &&
+            await LimitedLatest("v1.2.3")==null);
+        try { await LimitedLatest("v1.2.4-beta"); expect("R01 invalid redirect",false); }
+        catch (HttpRequestException) { }
         using var failed = new System.Net.Http.HttpClient(new Unavailable());
         try { await Updates.Latest(failed,installed,default); expect("R01 server failure",false); }
         catch (System.Net.Http.HttpRequestException) { }

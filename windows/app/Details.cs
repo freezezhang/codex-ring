@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -219,6 +220,28 @@ sealed partial class RingWindow
         return g;
     }
 
+    StackPanel PanelNotice(string message,DateTimeOffset time,bool loading,bool offline=false)
+    {
+        var notice=new StackPanel();
+        var symbol=PanelText(loading ? "…" : offline ? "\uEBE0" : "\uE946",14,PanelSecondary);
+        if (!loading) symbol.FontFamily=new("Segoe Fluent Icons, Segoe MDL2 Assets");
+        symbol.Margin=new(0,0,8,0);
+        var title=PanelText(message,13,PanelInk);
+        title.TextWrapping=TextWrapping.Wrap;
+        var row=new DockPanel();
+        row.Children.Add(symbol);
+        row.Children.Add(title);
+        notice.Children.Add(row);
+        if (time!=default)
+        {
+            var previous=PanelText(L("panel.lastSuccessfulRefresh",Beijing(time)),11.5,PanelSecondary);
+            previous.TextWrapping=TextWrapping.Wrap;
+            previous.Margin=new(0,6,0,0);
+            notice.Children.Add(previous);
+        }
+        return notice;
+    }
+
     void UpdatePanel()
     {
         if (details == null) return;
@@ -249,8 +272,8 @@ sealed partial class RingWindow
         }
         if (Live.Length == 0)
         {
-            var state=PanelText(State,13,PanelSecondary);
-            state.TextWrapping=TextWrapping.Wrap;
+            bool loading=!network.Offline && (busy || status=="status.loading");
+            var state=PanelNotice(loading ? L("status.loading") : State,last,loading,network.Offline);
             state.Margin=new(0,compact ? 0 : 14,0,0);
             s.Children.Add(state);
         }
@@ -285,18 +308,27 @@ sealed partial class RingWindow
             info.TextWrapping = TextWrapping.Wrap;
             info.ToolTip = L("pace.explanation",q.Minutes == 10080 && p.Days is >=4 and <=6 ?
                 L("pace.basis.workDays",p.Days) : L("pace.basis.elapsed"));
-            meter.ToolTip = info.ToolTip;
+            string quotaName=L("panel.bar.a11y",Period(q),Metric);
+            AutomationProperties.SetName(meter,quotaName);
             s.Children.Add(info);
             void UpdateQuota()
             {
                 reset.Text = ResetText(q,trayPanel: !compact);
                 var pace = CurrentPace();
                 info.Visibility = pace == null ? Visibility.Collapsed : Visibility.Visible;
-                if (pace == null) return;
+                var hints=new List<string>();
+                if (p.Ticks!=0 && (q.Minutes==300 || p.Days>0))
+                    hints.Add(L(q.Minutes==300 ? "panel.ticks.fiveHours":"panel.ticks.week"));
+                if (pace!=null && Math.Abs(used-100*pace.Elapsed)>2) hints.Add(L("panel.ticks.pace"));
+                meter.ToolTip=hints.Count==0 ? quotaName : string.Join(L("punctuation.listSeparator"),hints)+L("punctuation.sentenceEnd");
+                var value=Metric+" "+Percent(q);
+                if (pace==null) { AutomationProperties.SetHelpText(meter,value); return; }
                 double delta = used - 100*pace.Elapsed;
                 var note = Math.Abs(delta) <= 2 ? L("pace.balanced") :
                     L(delta > 0 ? "pace.ahead" : "pace.behind",Math.Round(Math.Abs(delta),MidpointRounding.AwayFromZero));
                 info.Text = note + " · " + (pace.Exhaustion is {} due ? Forecast(due-Now) : L("pace.lastsUntilReset"));
+                AutomationProperties.SetHelpText(meter,L("panel.bar.value",value,info.Text));
+                AutomationProperties.SetName(info,L("panel.pace.a11y",info.Text,info.ToolTip));
             }
             clockUpdates.Add(UpdateQuota);
         }

@@ -8,6 +8,8 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Media;
 
 namespace CodexRing;
@@ -18,6 +20,32 @@ sealed partial class RingWindow
     static void Check(bool success,string name)
     {
         if (!success) throw new InvalidOperationException(name);
+    }
+
+    // Match the Windows desktop client's nested popup button without invoking a live app.
+    sealed class UsageGroup : ContentControl
+    {
+        protected override AutomationPeer OnCreateAutomationPeer()=>new FrameworkElementAutomationPeer(this);
+    }
+
+    sealed class UsagePopup : Button
+    {
+        public int Opens, Closes;
+        protected override AutomationPeer OnCreateAutomationPeer()=>new PopupPeer(this);
+
+        sealed class PopupPeer(UsagePopup owner) : ButtonAutomationPeer(owner), IExpandCollapseProvider
+        {
+            public override object? GetPattern(PatternInterface patternInterface) => patternInterface switch
+            {
+                PatternInterface.Invoke => null,
+                PatternInterface.ExpandCollapse => this,
+                _ => base.GetPattern(patternInterface)
+            };
+            public ExpandCollapseState ExpandCollapseState => owner.Opens>owner.Closes ?
+                ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+            public void Expand()=>owner.Opens++;
+            public void Collapse()=>owner.Closes++;
+        }
     }
 
     string nativeProbeSummary = "";
@@ -67,7 +95,7 @@ sealed partial class RingWindow
                 Check(Validate(button!,other,b,dpi)==null,"W08 wrong parent");
                 var valid=Validate(button!,h,b,dpi);
                 Check(valid.HasValue,"W08 native validation");
-                valid!.Value.Invoke.Invoke();
+                valid!.Value.Press();
             });
             await Task.Delay(150);
             Check(invoked==1,"W08 real invoke");
@@ -97,6 +125,7 @@ sealed partial class RingWindow
             UpdateLayout();
             var ringHandle=new WindowInteropHelper(this).Handle;
             Check(GetWindowRect(ringHandle,out var before) && IsVisible && currentHost==h,"W04 visible ring");
+            Check(!Topmost && GetWindow(h,3)==ringHandle,"W05 normal ring directly above host");
             first.Left-=28;
             first.Top+=14;
             first.UpdateLayout();
@@ -162,6 +191,33 @@ sealed partial class RingWindow
             for (int i=0; !overlayError && i<100; i++) await Task.Delay(25);
             Check(overlayError && invoked==2 && usage==null,"W08 refuse stale click");
             nativeProbeSummary+="\nRight-click menu, detach, reattach and stale click rejection passed";
+            var popup=new UsagePopup { Content="用量", Width=36,Height=36,
+                HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Bottom,
+                Margin=new(12,0,0,64) };
+            FrameworkElement nested=popup;
+            for (int i=0;i<20;i++)
+                nested=new UsageGroup { Content=nested,HorizontalContentAlignment=HorizontalAlignment.Stretch,
+                    VerticalContentAlignment=VerticalAlignment.Stretch };
+            first.Content=nested;
+            first.UpdateLayout();
+            await RefreshOverlay();
+            Check(overlayActive && usage!=null && Width==26,"W08 nested popup overlay");
+            var target=usage!;
+            await Task.Run(()=>{
+                int depth=0;
+                for (var at=target;at!=null && at.Current.NativeWindowHandle!=h.ToInt64() && depth<64;
+                    at=TreeWalker.RawViewWalker.GetParent(at)) depth++;
+                Check(depth>=16 && depth<64 && !target.TryGetCurrentPattern(InvokePattern.Pattern,out _) &&
+                    target.TryGetCurrentPattern(ExpandCollapsePattern.Pattern,out _),"W08 popup fixture depth and pattern");
+                Check(Validate(target,other,b,dpi)==null,"W08 popup wrong owner");
+            });
+            LeftClick();
+            for (int i=0; popup.Opens==0 && i<100 && !overlayError; i++) await Task.Delay(25);
+            Check(popup.Opens==1 && popup.Closes==0 && !overlayError && panel==null,"W08 expand popup once");
+            LeftClick();
+            for (int i=0; popup.Closes==0 && i<100 && !overlayError; i++) await Task.Delay(25);
+            Check(popup.Opens==1 && popup.Closes==1 && !overlayError,"W08 collapse popup once");
+            nativeProbeSummary+="\nDeep expand-only popup: owner, overlay, expand and collapse passed";
             p.Overlay=false;
             first.WindowState=WindowState.Minimized;
             await Task.Delay(150);
@@ -338,6 +394,8 @@ sealed partial class RingWindow
                 p.Hours=hours;
                 p.Center=center;
                 Draw();
+                if (center==2) Check(FocusRow is {} focus && HoverText().Contains(L("ring.hover.center",Period(focus))),
+                    "U08 automatic center tooltip");
                 Check(Descendants<TextBlock>(face).Last().Text==prefix+(used ? "已用" : "剩余"),"U06 period caption");
             }
             p.Week=true;
@@ -524,6 +582,15 @@ sealed partial class RingWindow
         {
             p.Language=language;
             Translate();
+            for (page=0;page<pages.Length;page++)
+            {
+                BuildPage();
+                settings!.UpdateLayout();
+                Check(!Descendants<TextBlock>(body).Any(t=>t.Text.Contains("macOS") ||
+                    t.Text==L("settings.ring.overlay.accessibilitySettings") ||
+                    t.Text==L("settings.ring.overlay.permission") ||
+                    t.Text.StartsWith("settings.",StringComparison.Ordinal)),"S05 Windows UI "+language+" "+page);
+            }
             page=5;
             BuildPage();
             Check(settings!.Title==L("settings.windowTitle") &&
@@ -558,27 +625,83 @@ sealed partial class RingWindow
         Check(Notifications(0,5)=="notificationsDisabled" && Notifications(1,5)=="notificationsReady" &&
             Notifications(null,6)=="notificationsQuiet" && Notifications(null,0)=="login.unknown","N06 status");
         page = 2;
+        var savedOverlay=(p.Overlay,currentHost,overlayActive,overlayError,probeDenied);
+        (p.Overlay,currentHost,overlayActive,overlayError,probeDenied)=(true,new IntPtr(1),true,false,false);
+        BuildPage();
+        Check(overlayText?.Text==L("login.enabled") && overlayText.ToolTip==null &&
+            overlayRetry?.Visibility==Visibility.Collapsed,"W08 hide retry on successful overlay");
+        overlayActive=false;
+        UpdateStatus();
+        Check(overlayRetry?.Visibility==Visibility.Visible,"W08 show retry after loss");
+        overlayActive=true;
+        UpdateStatus();
+        Check(overlayRetry?.Visibility==Visibility.Collapsed,"W08 hide retry after recovery");
+        (p.Overlay,currentHost,overlayActive,overlayError,probeDenied)=savedOverlay;
         System.Windows.Controls.Primitives.ButtonBase Control(string key) => Descendants<System.Windows.Controls.Primitives.ButtonBase>(body).Single(b =>
             System.Windows.Automation.AutomationProperties.GetName(b)==L(key));
         p.Week = false;
         BuildPage();
         Check(!Control("period.fiveHours.quota").IsEnabled && Control("period.week.quota").IsEnabled &&
-            Descendants<TextBlock>(body).Any(t=>t.Text==L("settings.ring.center.automatic",Period(Selected[0]))),"S02 hours");
+            Descendants<TextBlock>(body).Any(t=>t.Text==L("settings.ring.center.automatic",L("period.fiveHours.quota"))),"S02 hours");
         p.Week = true;
         p.Hours = false;
         BuildPage();
         Check(!Control("period.week.quota").IsEnabled && Control("period.fiveHours.quota").IsEnabled,"S02 week");
         p.Hours = true;
         BuildPage();
-        Check(Control("settings.ring.center").IsEnabled,"S02 both");
+        Check(Descendants<RadioButton>(body).Count()==3 && Descendants<RadioButton>(body).Count(b=>b.IsChecked==true)==1,"S02 both");
         var toggle = Control("period.week.quota");
         var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(toggle);
         Check(peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle) is
             System.Windows.Automation.Provider.IToggleProvider { ToggleState: ToggleState.On } &&
             toggle.Focusable && AutomationProperties.GetAutomationId(toggle)=="period.week.quota","S06 toggle pattern");
         Check(Descendants<Button>(nav).All(b => AutomationProperties.GetName(b).Length>0),"S06 nav labels");
+        var savedUpdates=(p.Updates,checking,updateStatus);
+        page=6;
+        p.Updates=false;
+        BuildPage();
+        var actions=Descendants<Button>(body).Select(b=>AutomationProperties.GetAutomationId(b)).ToArray();
+        Check(actions.SequenceEqual(new[]{"about.icon","about.projectHome","updates.check"}) &&
+            Descendants<TextBlock>(body).Any(t=>t.Text==L("about.version",Version)) &&
+            !Descendants<TextBlock>(body).Any(t=>t.Text==L("about.windowTitle")),"S09 about content");
+        bool HasInstall()=>Descendants<System.Windows.Controls.Primitives.ToggleButton>(body)
+            .Any(b=>AutomationProperties.GetAutomationId(b)=="updates.automaticInstall");
+        Check(HasInstall()==SupportsInstall && (!HasInstall() || !Control("updates.automaticInstall").IsEnabled),
+            "S09 automatic install depends on checking");
+        p.Updates=true;
+        BuildPage();
+        Check(HasInstall()==SupportsInstall && (!HasInstall() || Control("updates.automaticInstall").IsEnabled),
+            "S09 signed updates only");
+        offered=new Updates.Release(new Version(1,2,4),true);
+        UpdateStatus();
+        Check(UpdateActionLabel==L(SupportsInstall ? "installUpdate":"updates.check"),"S09 manual installation");
+        offered=null;
+        staged=new Version(1,2,4);
+        UpdateStatus();
+        Check(checkUpdateButton?.Content?.ToString()==L("restartUpdate"),"S09 restart after verified upgrade");
+        staged=null;
+        checking=true;
+        updateStatus=L("common.refreshing");
+        UpdateStatus();
+        Check(checkUpdateButton?.IsEnabled==false && updateText?.Text==updateStatus,"S09 checking");
+        (p.Updates,checking,updateStatus)=savedUpdates;
         page = 5;
-        p.Alerts = true;
+        var alertPrefs=(p.Prediction,p.Expiry,p.Lead,p.CardLead,p.Confetti);
+        p.Alerts=p.Confetti=false;
+        BuildPage();
+        Check(!Descendants<Button>(body).Any(b=>AutomationProperties.GetAutomationId(b)=="card.plus" ||
+            b.Content?.ToString()==L("settings.alerts.confetti.preview")),"N06 hidden options");
+        p.Alerts=p.Prediction=p.Expiry=p.Confetti=true;
+        p.Lead=60;
+        p.CardLead=1;
+        BuildPage();
+        Button Step(string id)=>Descendants<Button>(body).Single(b=>AutomationProperties.GetAutomationId(b)==id);
+        Check(!Step("card.minus").IsEnabled && Step("card.plus").IsEnabled &&
+            Descendants<TextBlock>(body).Any(t=>t.Text==L("unit.hours",1)),"N06 lead units and lower limit");
+        p.CardLead=30;
+        BuildPage();
+        Check(Step("card.minus").IsEnabled && !Step("card.plus").IsEnabled,"N06 upper limit");
+        (p.Prediction,p.Expiry,p.Lead,p.CardLead,p.Confetti)=alertPrefs;
         BuildPage();
         Check(Descendants<Button>(body).Any(b=>b.Content?.ToString()==L("settings.alerts.notificationSettings")),"N06 settings");
         highContrast = true;

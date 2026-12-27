@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
+    <WindowsUpdatePublicKey Condition="'$(WindowsUpdatePublicKey)' == '' and Exists('$(MSBuildProjectDirectory)/../update-signing.pub')">$(MSBuildProjectDirectory)/../update-signing.pub</WindowsUpdatePublicKey>
     <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../VERSION').Trim())</Version>
   </PropertyGroup>
   <ItemGroup>

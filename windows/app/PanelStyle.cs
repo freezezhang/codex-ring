@@ -88,7 +88,8 @@ sealed partial class RingWindow
         var account = new StackPanel();
         var title = PanelText(L("panel.account"),15,PanelInk,true);
         title.FontWeight = FontWeights.Bold;
-        var address = debug ? L("debug.badge") : identity.Email.Length>0 ? identity.Email : L("panel.account.missing");
+        var address = debug ? L("debug.badge") : identity.Email.Length>0 ? identity.Email :
+            L(identityQuery!=null ? "panel.account.loading":"panel.account.missing");
         var email = PanelText(address,15);
         email.FontWeight=FontWeights.Medium;
         FitEmail(email,address);
@@ -101,7 +102,7 @@ sealed partial class RingWindow
         account.Children.Add(PanelRow(updated,RightValue(plan),12,8));
         string timestamp = last==default ? L("common.neverRefreshed") :
             L("menu.refreshedAt",last.ToOffset(TimeSpan.FromHours(8)).ToString("HH:mm:ss"));
-        clockUpdates.Add(() => updated.Text = busy ? L("common.refreshing") : timestamp);
+        clockUpdates.Add(() => updated.Text = Live.Length==0 ? "" : busy ? L("common.refreshing") : timestamp);
         var card = SectionCard(account);
         card.Margin = new(12,12,12,0);
         return card;

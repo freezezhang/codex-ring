@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -26,7 +27,7 @@ sealed partial class RingWindow : Window
     readonly bool smoke;
     bool nativeChecks;
     bool busy, debug, moving;
-    double week = 38, hours = 77;
+    double week, hours;
     Snapshot data = Snapshot.Empty;
     string status = "status.loading";
     DateTimeOffset last, next, received, debugReset;
@@ -78,9 +79,10 @@ sealed partial class RingWindow : Window
     static int Main(string[] args)
     {
         Forms.Application.SetHighDpiMode(Forms.HighDpiMode.PerMonitorV2);
-        if (args is ["--check-package",var expected])
+        if (args is ["--check-package", ..])
         {
-            if (expected != Version) return 2;
+            if (args.Length is <2 or >3 || args[1]!=Version ||
+                args.Length==3 && args[2]!=Updates.KeyId(Updates.PublicKey)) return 2;
             var check = new Application();
             var instance = new RingWindow(true);
             instance.Apply();
@@ -88,6 +90,7 @@ sealed partial class RingWindow : Window
             return 0;
         }
 #if UPDATE_FIXTURE
+        if (args is ["--exercise-auto",var desired]) return ExerciseAutomaticUpdate(new System.Version(desired));
         if (args is ["--exercise-upgrade" or "--exercise-rollback",var version])
         {
             var target=new System.Version(version);
@@ -121,12 +124,22 @@ sealed partial class RingWindow : Window
         if (!first) { signal.Set(); return 0; }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var ring = new RingWindow(test) { nativeChecks = test && args.Contains("--native-checks") };
+        int initialPage=Array.FindIndex(ring.pages,name=>args.Contains("--settings-"+name));
+        if (initialPage>=0) ring.page=initialPage;
+        ring.reportTracking=args.Contains("--tracking-diagnostics");
         app.MainWindow = ring;
         var listener = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
             ring.Dispatcher.BeginInvoke(ring.Settings), null, -1, false);
-        app.Dispatcher.BeginInvoke(() => ring.Start(args.Contains("--settings")));
+        app.Dispatcher.BeginInvoke(() => ring.Start(args.Contains("--settings") || initialPage>=0));
         int code = app.Run();
         listener.Unregister(null);
+        if (ring.restartAfterUpdate)
+        {
+            mutex.ReleaseMutex();
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--settings-about") {
+                UseShellExecute=false, WorkingDirectory=AppContext.BaseDirectory
+            });
+        }
         GC.KeepAlive(mutex);
         return code;
     }
@@ -196,7 +209,7 @@ sealed partial class RingWindow : Window
         iconExpiry.Tick += (_,_) => ReleaseTemporaryIcon();
         tracking.Tick += (_, _) => Position();
         timer.Tick += (_, _) => Tick();
-        MouseEnter += (_, _) => { if (p.AutoHide && !p.Follow && !p.Overlay) Position(); };
+        MouseEnter += (_, _) => { if (p.AutoHide && host==null && !p.Overlay) Position(); };
     }
 
     void Start(bool open)
@@ -275,6 +288,13 @@ sealed partial class RingWindow : Window
 
     void Quit()
     {
+        // Finish replacement or rollback before the dispatcher goes away.
+        if (checking)
+        {
+            quitAfterUpdate=true;
+            updateRequest?.Cancel();
+            return;
+        }
         timer.Stop();
         tracking.Stop();
         ReleaseTemporaryIcon();
@@ -357,6 +377,7 @@ sealed partial class RingWindow : Window
     {
         UpdateDiagnostics();
         if (hover.IsOpen) hover.Content = HoverText();
+        if (face.IsKeyboardFocusWithin) AutomationProperties.SetName(face,RingDescription(Selected,FocusRow));
         if (Signature != presented) Present();
         if (!debug && !busy && !network.Offline && (quota.Due(Now) || Now >= next))
             _ = Refresh();
@@ -368,7 +389,7 @@ sealed partial class RingWindow : Window
         }
         if (!debug && Now >= identityDue) _ = RefreshIdentity();
         if (p.Costs && Now >= costsDue) _ = FetchCosts();
-        if (p.Updates && Now >= updateDue) _ = CheckUpdates();
+        if (p.Updates && staged==null && !network.Offline && Now >= updateDue) _ = CheckUpdates();
         PanelTick();
         UpdateStatus();
     }
@@ -396,7 +417,13 @@ sealed partial class RingWindow : Window
         try { result = await Task.Run(() => AppServer.FetchAccount(scope.Token)); }
         catch (Exception)
         {
-            if (!scope.IsCancellationRequested) identityDue = Now.AddMinutes(5);
+            if (!scope.IsCancellationRequested)
+            {
+                identityDue = Now.AddMinutes(5);
+                if (identityQuery==scope) identityQuery=null;
+                UpdateStatus();
+                if (accountHeader!=null) UpdatePanel();
+            }
             return; // A transport failure is not a sign-out.
         }
         finally { if (identityQuery == scope) identityQuery = null; }
@@ -421,7 +448,6 @@ sealed partial class RingWindow : Window
             _ = Refresh();
         }
         Present();
-        if (planText != null) planText.Text = Plan + "  ";
     }
 
     async Task Refresh()
