@@ -111,6 +111,8 @@ sealed partial class RingWindow
             rightClick();
             Check(activeMenu?.IsOpen==true,"T04 menu");
             face.CloseMenu!.Invoke();
+            // WPF raises Closed after the menu's exit animation completes.
+            await WithinSecond(Stopwatch.GetTimestamp(),()=>!menuOpen,"T04 menu closed");
             long scans=fullScans,quick=quickProbes;
             while (Stopwatch.GetElapsedTime(loss).TotalSeconds<10.5)
             {
