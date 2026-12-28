@@ -1,6 +1,12 @@
 # CodexRing for Windows x64
 
-在 Windows 上运行 `build/windows/CodexRing.exe`。双击正在运行的应用可重新打开设置。首次启动可加 `--settings` 直接打开设置。需要已登录的 Codex 桌面版或 PATH 中的独立 `codex.exe`，也可以用 `CODEXRING_CODEX_EXE` 指定可信程序的绝对路径。
+## 安装
+
+- **安装版**。双击 `CodexRing-X.Y.Z-Windows-x64-Setup.exe`，选择是否创建桌面快捷方式和登录时启动，点击「安装」。程序安装到 `%ProgramFiles(x86)%\CodexRing\CodexRing.exe`。安装和卸载需要管理员权限，快捷方式供本机所有用户使用，登录启动和个人设置按用户保存。安装完成后可从开始菜单打开。从旧的用户安装版迁移时，先退出并卸载旧版，再安装新版。
+- **便携版**。没有 `-Setup` 后缀的 `.exe` 可直接运行，也是自动更新下载的程序文件。GitHub 的 v0.9.0 发布页仅提供便携版。
+- **卸载**。在「设置 → 应用 → 已安装的应用」中找到 CodexRing 并卸载。设置会保留，重新安装时可继续使用。
+
+本地构建后也可以运行 `build/windows/CodexRing.exe`。双击正在运行的应用可重新打开设置。首次启动可加 `--settings` 直接打开设置。需要已登录的 Codex 桌面版或 PATH 中的独立 `codex.exe`，也可以用 `CODEXRING_CODEX_EXE` 指定可信程序的绝对路径。
 
 ## 查看额度
 
@@ -11,7 +17,7 @@
 - **跟随与覆盖**默认关闭。覆盖模式使用 Windows UI Automation 在 Codex 侧栏底部查找带有可识别标签的用量按钮。找不到符合条件的按钮时回退到普通跟随。该功能处于实验阶段。
 - **提醒**默认关闭。通知取决于 Windows 通知设置。恢复彩带可独立开启。连续点击「关于」的程序图标五次打开独立调试窗口。模拟用量只在本次运行生效，关闭调试开关后立即查询真实额度。窗口诊断只包含位置、显示和跟随状态等信息。
 - **API**默认关闭。开启后填写可查询组织费用的 Admin API Key，按需填写项目 ID 和预算，点击保存。Key 使用当前 Windows 账户的 DPAPI 加密后保存在本机，可单独删除。在同一次运行中切页或关闭设置会保留输入草稿。保存或删除成功后清空密钥输入框，退出应用会丢弃未保存的编辑。费用统计查询 OpenAI Costs API，预算不代表账户余额。
-- **更新**默认关闭。在「关于」先开启「自动检查更新」，再开启「自动安装更新」。应用每小时检查 GitHub 最新正式版中的 Windows x64 包。GitHub API 限流时会改查同一项目的正式发布页及对应文件。只有版本更新、签名有效且程序自检通过才会替换，保留 `.previous` 备份。下次启动生效，也可点「立即重启」。只开启检查时可以点「安装更新」手动确认。
+- **更新**默认关闭。在「关于」先开启「自动检查更新」，再开启「自动安装更新」。应用每小时检查 GitHub 最新正式版中的 Windows x64 包。安装在 Program Files (x86) 下时，普通用户安装更新需要通过 Windows 管理员确认。GitHub API 限流时会改查同一项目的正式发布页及对应文件。只有版本更新、签名有效且程序自检通过才会替换，保留 `.previous` 备份。下次启动生效，也可点「立即重启」。只开启检查时可以点「安装更新」手动确认。
 
 「通用」和「提醒」可以直接打开 [Windows 启动应用和通知设置](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings)。系统接收提示来自 [Windows 通知状态接口](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state)，应用最终能否收到通知还需结合系统设置判断。
 
@@ -44,14 +50,15 @@ Run the app with `--smoke` to exercise both panels, all settings pages, and reop
 - `./windows/package.ps1 -Rehearsal` also generates a detached signature using a disposable test key. Never distribute rehearsal builds. The key exists only in the packaging process.
 - `./windows/test-upgrade.ps1` builds two isolated test applications, checks rejection of a bad signature and a mismatched version, simulates a failure after replacement, then checks restart and synthetic preferences after a successful upgrade. It requires PowerShell 7 and a Windows desktop. No release is uploaded.
 - For a signed distribution, pass an existing ECDSA signing object to `./windows/package.ps1 -Signer $signer`. Only its public key is passed to the build. Keep the private key outside the repository. Publish the matching executable, signature, checksums and license notices together.
-- For manual installation, verify the versioned executable against `SHA256SUMS` and put it in a writable folder. The downloaded filename works. Use `CodexRing.exe` for a stable shortcut.
+- Add `-Installer` to include a setup wizard targeting `%ProgramFiles(x86)%\CodexRing`. Install NSIS 3 with `winget install --id NSIS.NSIS -e` or pass `-Compiler <path-to-makensis.exe>`. The scripts also detect a portable compiler under `build/installer-tools/nsis-3.13`.
+- Run `./windows/test-installer.ps1 -PackageDirectory <dist>` on Windows to check the install, repair, startup registration, shortcuts and uninstall using isolated paths and registry keys.
 
 ## 本机签名与更新发布
 
 本仓库的默认构建嵌入 [Windows 更新公钥](update-signing.pub)。该公钥只能用来验证更新。私钥由发布电脑的当前 Windows 用户通过 CNG 保存，限定用于签名且不可导出。此签名供 CodexRing 自更新使用，不能替代 Windows Authenticode。保留原有的电脑和用户配置，丢失私钥时旧版将无法自动接收新密钥签出的程序，需要手动安装可信新版。
 
-1. 在原签名账户下确认 `VERSION` 是新的三段版本号，使用 PowerShell 7 在项目根目录运行 `./windows/package.ps1 -LocalSigner`。脚本会核对公钥，缺少密钥或不匹配时终止。只有全新项目首次创建公钥时才运行 `./windows/local-signer.ps1 -Initialize`。
-2. 核对输出目录 `dist` 中的 `CodexRing-X.Y.Z-Windows-x64.exe`、同名 `.exe.sig`、`SHA256SUMS` 和两份许可证文件。签名内容是文件名、换行、文件的 SHA-256 大写十六进制摘要、换行，采用 ASCII、LF 和 ECDSA P-256 / SHA-256，签名格式为二进制 IEEE P1363。
-3. 正式发布时把这五个文件一同附到 GitHub 的 `vX.Y.Z` 正式 Release。Windows 打包命令和测试工作流均不上传文件，macOS 发布工作流也不持有 Windows 私钥。只有 Mac 包、签名缺失或同版本时，Windows 不会自动安装。
+1. 在原签名账户下确认 `VERSION` 是新的三段版本号，准备 NSIS 3，使用 PowerShell 7 在项目根目录运行 `./windows/package.ps1 -LocalSigner`。脚本会核对公钥，缺少密钥或不匹配时终止。只有全新项目首次创建公钥时才运行 `./windows/local-signer.ps1 -Initialize`。
+2. 核对输出目录 `dist` 中的安装包 `CodexRing-X.Y.Z-Windows-x64-Setup.exe`、便携版 `CodexRing-X.Y.Z-Windows-x64.exe`、同名 `.exe.sig`、`SHA256SUMS` 和两份许可证文件。安装包的校验值包含在 `SHA256SUMS` 中。便携版的签名内容是文件名、换行、文件的 SHA-256 大写十六进制摘要、换行，采用 ASCII、LF 和 ECDSA P-256 / SHA-256，签名格式为二进制 IEEE P1363。
+3. 正式发布时把这六个文件一同附到 GitHub 的 `vX.Y.Z` 正式 Release。Windows 打包命令和测试工作流均不上传文件，macOS 发布工作流也不持有 Windows 私钥。只有 Mac 包、签名缺失或同版本时，Windows 不会自动安装。
 
 `./windows/test-upgrade.ps1` 使用临时密钥和本地模拟的 GitHub 响应，验证自动检查、下载、签名、内置公钥和版本检查、失败回滚及重启。开发构建可通过 `WindowsUpdatePublicKey` 指定独立的公钥 PEM 路径。禁止把私钥传给构建过程。

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -118,11 +119,54 @@ static class Updates
     static readonly HttpClient downloads = new(new HttpClientHandler { AllowAutoRedirect = true,
         MaxAutomaticRedirections = 4 }) { Timeout = TimeSpan.FromMinutes(5) };
 
+    internal static bool MachineInstall(string? path)
+    {
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        return root.Length > 0 && string.Equals(path,Path.Combine(root,"CodexRing","CodexRing.exe"),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool Elevated()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    // The elevated process only accepts a version. Both the destination and the
+    // release URL are fixed, and Install still verifies the embedded update key.
+    internal static int StageMachineUpdate(string text)
+    {
+        if (!MachineInstall(Environment.ProcessPath) || !Elevated() ||
+            !Version.TryParse(text,out var version) || version.Build < 0 || version.Revision >= 0 ||
+            version.ToString()!=text || version<=typeof(Updates).Assembly.GetName().Version) return 2;
+        try
+        {
+            Stage(version,CancellationToken.None).GetAwaiter().GetResult();
+            return 0;
+        }
+        catch (CryptographicException) { return 12; }
+        catch (InvalidDataException) { return 12; }
+        catch (Exception) { return 13; }
+    }
+
     public static async Task Stage(Version version, CancellationToken token, HttpClient? client=null)
     {
         if (PublicKey == null || Environment.ProcessPath is not {} current ||
             !AppFilename(current))
             throw new InvalidOperationException();
+        if (MachineInstall(current) && !Elevated())
+        {
+            token.ThrowIfCancellationRequested();
+            var start = new ProcessStartInfo(current,"--stage-machine-update "+version) {
+                UseShellExecute=true, Verb="runas", WorkingDirectory=Path.GetDirectoryName(current)!
+            };
+            using var child = await Task.Run(()=>Process.Start(start),token) ?? throw new IOException();
+            // Do not interrupt replacement or rollback after the user grants consent.
+            await child.WaitForExitAsync();
+            if (child.ExitCode==12) throw new CryptographicException();
+            if (child.ExitCode!=0) throw new IOException("Update was not installed");
+            return;
+        }
         string filename = Asset(version);
         string address = $"{Releases}/download/v{version}/{filename}";
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);

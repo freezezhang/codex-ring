@@ -1,5 +1,6 @@
 # Offline packaging only. The optional signer belongs to the caller.
-param([System.Security.Cryptography.ECDsa]$Signer, [switch]$Rehearsal, [switch]$LocalSigner)
+param([System.Security.Cryptography.ECDsa]$Signer, [switch]$Rehearsal, [switch]$LocalSigner,
+      [switch]$Installer, [string]$Compiler)
 $ErrorActionPreference = 'Stop'
 if (($Rehearsal -and ($Signer -or $LocalSigner)) -or ($Signer -and $LocalSigner)) {
     throw 'Select only one signing mode.'
@@ -34,6 +35,9 @@ try {
         $sig = $Signer.SignData($bytes,$algo)
         if (!$Signer.VerifyData($bytes,$sig,$algo)) { throw 'Signature self-check failed' }
         [IO.File]::WriteAllBytes("$file.sig",$sig)
+    }
+    if ($Installer -or $LocalSigner) {
+        & "$PSScriptRoot\build-installer.ps1" -PackageDirectory $dist -Compiler $Compiler
     }
     $sums = foreach ($asset in Get-ChildItem -LiteralPath $dist -File | Sort-Object Name) {
         (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash + '  ' + $asset.Name

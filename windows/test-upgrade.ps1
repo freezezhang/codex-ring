@@ -32,6 +32,7 @@ try {
         [IO.File]::WriteAllBytes((Join-Path $work ($Name+'.sig')), $signer.SignData($manifest,[Security.Cryptography.HashAlgorithmName]::SHA256))
     }
     Test-FixtureLaunch '--verify-upgrade 1.2.3' 0
+    Test-FixtureLaunch '--stage-machine-update 1.2.4' 2
     Write-FixtureSignature $file $before
     Test-FixtureLaunch '--exercise-upgrade 1.2.4' 12
     if ((Get-FileHash -LiteralPath $current).Hash -ne $before) { throw 'Rejected update modified the executable' }

@@ -1,12 +1,15 @@
-## v0.9.0
+## v0.9.1
 
-- 新增 Windows x64 版，支持悬浮圆环、系统托盘双环、额度与费用面板、提醒和签名验证更新。左键或右键点击托盘图标都可展开或收起用量面板。
-- 改进两端的 Codex 用量控件覆盖。侧栏折叠或「可更新」按钮替代用量按钮时，圆环临时恢复普通跟随。用量按钮重新出现后自动恢复覆盖。
-- 点击圆环查看自然重置倒计时。菜单栏和托盘面板在剩余不足 24 小时时切换为倒计时。
-- 移除两端的悬停文字，保留读屏说明和贴边展开。
+- Windows x64 新增安装向导，默认安装到 `C:\Program Files (x86)\CodexRing`，支持开始菜单入口、可选桌面快捷方式、登录时启动和系统卸载。
+- 系统目录下安装更新时会请求管理员确认。更新仍会验证签名并运行自检，失败时回滚。便携版继续支持原有的更新方式。
 
 ### Windows x64
 
-下载 CodexRing-0.9.0-Windows-x64.exe，放在可写目录中运行。需要先登录 Codex 桌面版或 CLI。SHA256SUMS 提供 Windows 文件校验值，.exe.sig 用于应用内更新验签，不是 Windows Authenticode 签名。
+- **推荐安装版**　[CodexRing-0.9.1-Windows-x64-Setup.exe](https://github.com/freezezhang/codex-ring/releases/download/v0.9.1/CodexRing-0.9.1-Windows-x64-Setup.exe)　双击安装，完成后从开始菜单打开。
+- **便携版**　[CodexRing-0.9.1-Windows-x64.exe](https://github.com/freezezhang/codex-ring/releases/download/v0.9.1/CodexRing-0.9.1-Windows-x64.exe)　放在可写目录中直接运行。
+
+安装前请先退出正在运行的 CodexRing。如果使用旧的 AppData 安装版，请先卸载旧版，个人设置会保留。便携版自动更新后仍为便携版。
+
+`SHA256SUMS` 包含 Windows 文件校验值。应用内更新使用 `.exe.sig` 验签。Windows 安装包和便携版未使用 Authenticode 签名。
 
 ### macOS

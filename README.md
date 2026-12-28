@@ -4,7 +4,7 @@
 
 # CodexRing
 
-[Windows x64 preview and build instructions](windows/README.md)
+[Windows x64 installation and build instructions](windows/README.md)
 
 **English** · [简体中文](README.zh-CN.md)
 

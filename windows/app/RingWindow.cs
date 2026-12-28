@@ -90,6 +90,8 @@ sealed partial class RingWindow : Window
     static int Main(string[] args)
     {
         Forms.Application.SetHighDpiMode(Forms.HighDpiMode.PerMonitorV2);
+        if (args is ["--stage-machine-update", ..])
+            return args.Length==2 ? Updates.StageMachineUpdate(args[1]) : 2;
         if (args is ["--check-package", ..])
         {
             if (args.Length is <2 or >3 || args[1]!=Version ||
