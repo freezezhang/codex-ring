@@ -2,7 +2,7 @@
 
 ## 安装
 
-- **安装版**。双击 `CodexRing-X.Y.Z-Windows-x64-Setup.exe`，选择是否创建桌面快捷方式和登录时启动，点击「安装」。程序安装到 `%ProgramFiles(x86)%\CodexRing\CodexRing.exe`。安装和卸载需要管理员权限，快捷方式供本机所有用户使用，登录启动和个人设置按用户保存。安装完成后可从开始菜单打开。从旧的用户安装版迁移时，先退出并卸载旧版，再安装新版。
+- **安装版**。双击 `CodexRing-X.Y.Z-Windows-x64-Setup.exe`，选择是否创建桌面快捷方式和登录时启动，点击「安装」。程序安装到 `%ProgramFiles%\CodexRing\CodexRing.exe`。安装和卸载需要管理员权限，快捷方式供本机所有用户使用，登录启动和个人设置按用户保存。安装完成后可从开始菜单打开。已注册在 Program Files (x86) 中的旧版会自动迁移至新目录。从旧的用户安装版迁移时，先退出并卸载旧版，再安装新版。
 - **便携版**。没有 `-Setup` 后缀的 `.exe` 可直接运行，也是自动更新下载的程序文件。GitHub 的 v0.9.0 发布页仅提供便携版。
 - **卸载**。在「设置 → 应用 → 已安装的应用」中找到 CodexRing 并卸载。设置会保留，重新安装时可继续使用。
 
@@ -17,7 +17,7 @@
 - **跟随与覆盖**默认关闭。覆盖模式使用 Windows UI Automation 在 Codex 侧栏底部查找带有可识别标签的用量按钮。找不到符合条件的按钮时回退到普通跟随。该功能处于实验阶段。
 - **提醒**默认关闭。通知取决于 Windows 通知设置。恢复彩带可独立开启。连续点击「关于」的程序图标五次打开独立调试窗口。模拟用量只在本次运行生效，关闭调试开关后立即查询真实额度。窗口诊断只包含位置、显示和跟随状态等信息。
 - **API**默认关闭。开启后填写可查询组织费用的 Admin API Key，按需填写项目 ID 和预算，点击保存。Key 使用当前 Windows 账户的 DPAPI 加密后保存在本机，可单独删除。在同一次运行中切页或关闭设置会保留输入草稿。保存或删除成功后清空密钥输入框，退出应用会丢弃未保存的编辑。费用统计查询 OpenAI Costs API，预算不代表账户余额。
-- **更新**默认关闭。在「关于」先开启「自动检查更新」，再开启「自动安装更新」。应用每小时检查 GitHub 最新正式版中的 Windows x64 包。安装在 Program Files (x86) 下时，普通用户安装更新需要通过 Windows 管理员确认。GitHub API 限流时会改查同一项目的正式发布页及对应文件。只有版本更新、签名有效且程序自检通过才会替换，保留 `.previous` 备份。下次启动生效，也可点「立即重启」。只开启检查时可以点「安装更新」手动确认。
+- **更新**默认关闭。在「关于」先开启「自动检查更新」，再开启「自动安装更新」。应用每小时检查 GitHub 最新正式版中的 Windows x64 包。安装在系统程序目录下时，普通用户安装更新需要通过 Windows 管理员确认。GitHub API 限流时会改查同一项目的正式发布页及对应文件。只有版本更新、签名有效且程序自检通过才会替换，保留 `.previous` 备份。下次启动生效，也可点「立即重启」。只开启检查时可以点「安装更新」手动确认。
 
 「通用」和「提醒」可以直接打开 [Windows 启动应用和通知设置](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings)。系统接收提示来自 [Windows 通知状态接口](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state)，应用最终能否收到通知还需结合系统设置判断。
 
@@ -50,7 +50,7 @@ Run the app with `--smoke` to exercise both panels, all settings pages, and reop
 - `./windows/package.ps1 -Rehearsal` also generates a detached signature using a disposable test key. Never distribute rehearsal builds. The key exists only in the packaging process.
 - `./windows/test-upgrade.ps1` builds two isolated test applications, checks rejection of a bad signature and a mismatched version, simulates a failure after replacement, then checks restart and synthetic preferences after a successful upgrade. It requires PowerShell 7 and a Windows desktop. No release is uploaded.
 - For a signed distribution, pass an existing ECDSA signing object to `./windows/package.ps1 -Signer $signer`. Only its public key is passed to the build. Keep the private key outside the repository. Publish the matching executable, signature, checksums and license notices together.
-- Add `-Installer` to include a setup wizard targeting `%ProgramFiles(x86)%\CodexRing`. Install NSIS 3 with `winget install --id NSIS.NSIS -e` or pass `-Compiler <path-to-makensis.exe>`. The scripts also detect a portable compiler under `build/installer-tools/nsis-3.13`.
+- Add `-Installer` to include a setup wizard targeting `%ProgramFiles%\CodexRing`. Install NSIS 3 with `winget install --id NSIS.NSIS -e` or pass `-Compiler <path-to-makensis.exe>`. The scripts also detect a portable compiler under `build/installer-tools/nsis-3.13`.
 - Run `./windows/test-installer.ps1 -PackageDirectory <dist>` on Windows to check the install, repair, startup registration, shortcuts and uninstall using isolated paths and registry keys.
 
 ## 本机签名与更新发布

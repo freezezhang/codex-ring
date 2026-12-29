@@ -59,6 +59,17 @@ try {
     Invoke-SetupTest $setup
     Assert-SetupTest (!(Test-Path "$work\desktop.lnk")) 'Desktop shortcut restored against user choice'
     Assert-SetupTest ((Get-ItemPropertyValue "$key\Run" CodexRing) -eq ('"'+$app+'\CodexRing.exe"')) 'Login path migration'
+    $legacy = "$work\legacy"
+    Move-Item -LiteralPath $app -Destination $legacy
+    Set-ItemProperty "$key\Uninstall" InstallLocation $legacy
+    Set-ItemProperty "$key\Run" CodexRing ('"'+$legacy+'\CodexRing.exe"')
+    Invoke-SetupTest $setup
+    Assert-SetupTest ((Get-FileHash "$app\CodexRing.exe").Hash -eq $expected) 'Migration payload'
+    Assert-SetupTest ((Get-ItemPropertyValue "$key\Uninstall" InstallLocation) -eq $app) 'Migrated uninstall registration'
+    Assert-SetupTest ((Get-ItemPropertyValue "$key\Run" CodexRing) -eq ('"'+$app+'\CodexRing.exe"')) 'Migrated startup'
+    Assert-SetupTest (!(Test-Path "$work\desktop.lnk")) 'Unexpected desktop shortcut after migration'
+    Assert-SetupTest ((Get-ChildItem $legacy -Force).Count -eq 1 -and (Get-Content "$legacy\user-data.txt") -eq 'keep') 'Legacy cleanup'
+    Set-Content "$app\user-data.txt" 'keep'
     Set-Content "$app\CodexRing.exe.previous" 'old'
     Remove-TestInstallation
     Assert-SetupTest (!(Get-ItemProperty "$key\Run").CodexRing) 'Leftover startup entry'

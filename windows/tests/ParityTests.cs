@@ -114,8 +114,10 @@ static class ParityTests
             !Updates.ShouldInstall(signed with { Signed=false },true,true,true));
         expect("R02 installed names", Updates.AppFilename("CodexRing.exe") && Updates.AppFilename(asset) &&
             !Updates.AppFilename("dotnet.exe") && !Updates.AppFilename("CodexRing-test-Windows-x64.exe"));
-        var machineRoot=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        expect("R02 Program Files (x86) install", Updates.MachineInstall(System.IO.Path.Combine(machineRoot,"CodexRing","CodexRing.exe")) &&
+        var machineRoot=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var legacyRoot=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        expect("R02 legacy machine install", Updates.MachineInstall(Path.Combine(legacyRoot,"CodexRing","CodexRing.exe")));
+        expect("R02 Program Files install", Updates.MachineInstall(System.IO.Path.Combine(machineRoot,"CodexRing","CodexRing.exe")) &&
             !Updates.MachineInstall(System.IO.Path.Combine(machineRoot,"Other","CodexRing.exe")) &&
             !Updates.MachineInstall(System.IO.Path.Combine(machineRoot,"CodexRing",asset)) &&
             !Updates.MachineInstall("CodexRing.exe") && !Updates.MachineInstall(null));

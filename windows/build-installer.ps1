@@ -1,4 +1,4 @@
-# Build the Program Files (x86) installer from the exact executable used for portable updates.
+# Build the native Program Files installer from the exact executable used for portable updates.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PackageDirectory,

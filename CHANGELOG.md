@@ -1,5 +1,10 @@
 # 更新记录
 
+## 0.9.2
+
+- Windows x64 默认安装到 `C:\Program Files\CodexRing`。运行新版安装包可迁移原先安装在 `C:\Program Files (x86)\CodexRing` 的程序，保留个人设置、当前用户的启动选项和桌面快捷方式选择。
+- 改进卸载时的文件清理。程序刚退出、文件仍被占用时，卸载器会自动重试。
+
 ## 0.9.1
 
 - Windows x64 新增安装向导，默认安装到 `C:\Program Files (x86)\CodexRing`，支持开始菜单入口、可选桌面快捷方式、登录时启动和系统卸载。

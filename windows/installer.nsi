@@ -1,7 +1,11 @@
 Unicode true
 ManifestDPIAware true
-SetCompressor /SOLID lzma
-SetCompressorDictSize 32
+!ifdef TEST_ROOT
+  SetCompressor zlib
+!else
+  SetCompressor /SOLID lzma
+  SetCompressorDictSize 32
+!endif
 !include MUI2.nsh
 !include LogicLib.nsh
 !include Sections.nsh
@@ -14,6 +18,7 @@ SetCompressorDictSize 32
   !define UNINSTALL_ROOT HKCU
   ; The test build never touches the real shortcuts, login entry or uninstall key.
   !define DEST "${TEST_ROOT}\app"
+  !define LEGACY "${TEST_ROOT}\legacy"
   !define MENU "${TEST_ROOT}\menu.lnk"
   !define DESK "${TEST_ROOT}\desktop.lnk"
   !define APPKEY "Software\CodexRingInstallerTests\${TEST_ID}\Uninstall"
@@ -22,7 +27,8 @@ SetCompressorDictSize 32
 !else
   RequestExecutionLevel admin
   !define UNINSTALL_ROOT HKLM
-  !define DEST "$PROGRAMFILES32\CodexRing"
+  !define DEST "$PROGRAMFILES64\CodexRing"
+  !define LEGACY "$PROGRAMFILES32\CodexRing"
   !define MENU "$SMPROGRAMS\CodexRing.lnk"
   !define DESK "$DESKTOP\CodexRing.lnk"
   !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CodexRing"
@@ -30,6 +36,7 @@ SetCompressorDictSize 32
   !define MUTEX "Local\CodexRing.Windows"
 !endif
 
+Var Migrating
 Name "CodexRing ${VERSION}"
 OutFile "${OUTPUT}"
 InstallDir "${DEST}"
@@ -83,17 +90,42 @@ VIAddVersionKey "LegalCopyright" "CodexRing contributors"
     ${EndIf}
 !macroend
 
-Section "CodexRing  ·  ${VERSION}  (x64)"
-  SectionIn RO
-  !insertmacro WaitForExit
-  ${If} ${FileExists} "$INSTDIR\CodexRing.exe"
-    ${GetFileVersion} "$INSTDIR\CodexRing.exe" $1
+; A recently closed executable may remain mapped for a short time.
+!macro RemoveApp Directory
+  StrCpy $3 30
+  ${Do}
+    ClearErrors
+    Delete "${Directory}\CodexRing.exe"
+    ${IfNot} ${FileExists} "${Directory}\CodexRing.exe"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $3 $3 - 1
+    ${If} $3 == 0
+      SetErrorLevel 5
+      Abort
+    ${EndIf}
+    Sleep 150
+  ${Loop}
+!macroend
+
+!macro CheckVersion Directory
+  ${If} ${FileExists} "${Directory}\CodexRing.exe"
+    ${GetFileVersion} "${Directory}\CodexRing.exe" $1
     ${VersionCompare} "$1" "${VERSION}.0" $2
     ${If} $2 == 1
       MessageBox MB_OK|MB_ICONEXCLAMATION "$(Newer)" /SD IDOK
       SetErrorLevel 3
       Abort
     ${EndIf}
+  ${EndIf}
+!macroend
+
+Section "CodexRing  ·  ${VERSION}  (x64)"
+  SectionIn RO
+  !insertmacro WaitForExit
+  !insertmacro CheckVersion "$INSTDIR"
+  ${If} $Migrating == 1
+    !insertmacro CheckVersion "${LEGACY}"
   ${EndIf}
   SetOutPath "$INSTDIR"
   File /oname=CodexRing.exe "${PAYLOAD}\CodexRing-${VERSION}-Windows-x64.exe"
@@ -132,7 +164,29 @@ Section -Finish
     ReadRegStr $0 HKCU "${RUNKEY}" "CodexRing"
     ${If} $0 == '"$INSTDIR\CodexRing.exe"'
       DeleteRegValue HKCU "${RUNKEY}" "CodexRing"
+    ${ElseIf} $Migrating == 1
+    ${AndIf} $0 == '"${LEGACY}\CodexRing.exe"'
+      DeleteRegValue HKCU "${RUNKEY}" "CodexRing"
     ${EndIf}
+  ${EndIf}
+  ; The old uninstaller would remove the new shared shortcuts and registration.
+  ${If} $Migrating == 1
+    ReadRegStr $0 ${UNINSTALL_ROOT} "${APPKEY}" "InstallLocation"
+    StrCmp $0 "$INSTDIR" +2
+    Abort
+    ClearErrors
+    ExecWait '"$INSTDIR\CodexRing.exe" --check-package ${VERSION}' $1
+    IfErrors 0 +2
+    Abort
+    StrCmp $1 0 +2
+    Abort
+    !insertmacro RemoveApp "${LEGACY}"
+    Delete "${LEGACY}\CodexRing.exe.previous"
+    Delete "${LEGACY}\CodexRing.ico"
+    Delete "${LEGACY}\LICENSE"
+    Delete "${LEGACY}\THIRD_PARTY_NOTICES.md"
+    Delete "${LEGACY}\Uninstall.exe"
+    RMDir "${LEGACY}"
   ${EndIf}
 SectionEnd
 
@@ -144,13 +198,21 @@ Function .onInit
   SetRegView 64
   SetShellVarContext all
   StrCpy $INSTDIR "${DEST}"
+  ReadRegStr $0 ${UNINSTALL_ROOT} "${APPKEY}" "InstallLocation"
+  ${If} $0 == "${LEGACY}"
+  ${AndIf} $0 != "$INSTDIR"
+  ${AndIf} ${FileExists} "${LEGACY}\Uninstall.exe"
+    StrCpy $Migrating 1
+  ${EndIf}
   ReadRegStr $0 HKCU "${RUNKEY}" "CodexRing"
   ${If} $0 != ""
     !insertmacro SelectSection ${Startup}
   ${EndIf}
   ${If} ${FileExists} "$INSTDIR\Uninstall.exe"
-  ${AndIfNot} ${FileExists} "${DESK}"
-    !insertmacro UnselectSection ${Desktop}
+  ${OrIf} $Migrating == 1
+    ${IfNot} ${FileExists} "${DESK}"
+      !insertmacro UnselectSection ${Desktop}
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
@@ -166,7 +228,7 @@ Section "Uninstall"
   ${EndIf}
   Delete "${MENU}"
   Delete "${DESK}"
-  Delete "$INSTDIR\CodexRing.exe"
+  !insertmacro RemoveApp "$INSTDIR"
   Delete "$INSTDIR\CodexRing.exe.previous"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"

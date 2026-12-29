@@ -121,9 +121,14 @@ static class Updates
 
     internal static bool MachineInstall(string? path)
     {
-        var root = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        return root.Length > 0 && string.Equals(path,Path.Combine(root,"CodexRing","CodexRing.exe"),
-            StringComparison.OrdinalIgnoreCase);
+        bool Matches(Environment.SpecialFolder folder)
+        {
+            var root = Environment.GetFolderPath(folder);
+            return root.Length > 0 && string.Equals(path,Path.Combine(root,"CodexRing","CodexRing.exe"),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        // Older installations may still receive in-place updates before migration.
+        return Matches(Environment.SpecialFolder.ProgramFiles) || Matches(Environment.SpecialFolder.ProgramFilesX86);
     }
 
     static bool Elevated()
