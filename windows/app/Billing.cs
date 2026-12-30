@@ -16,7 +16,9 @@ internal readonly record struct BillingPeriod(DateTimeOffset Start, DateTimeOffs
         var month = new DateTime(date.Year,date.Month,1);
         DateTimeOffset Boundary(DateTime first)
         {
-            var local = first.AddDays(Math.Clamp(day,1,DateTime.DaysInMonth(first.Year,first.Month))-1);
+            // Count from the day after renewal, clamping short months before advancing.
+            int renewalDay = Math.Clamp(day,1,DateTime.DaysInMonth(first.Year,first.Month));
+            var local = first.AddDays(renewalDay);
             return new(local,region.GetUtcOffset(local));
         }
         var current = Boundary(month);
@@ -30,6 +32,10 @@ internal readonly record struct BillingPeriod(DateTimeOffset Start, DateTimeOffs
 
 internal static class CostPages
 {
+    // A cutoff within today's UTC bucket excludes its reported costs.
+    public static DateTimeOffset QueryEnd(DateTimeOffset now) =>
+        new DateTimeOffset(now.UtcDateTime.Date.AddDays(1));
+
     // Publish only after an explicit final page. Never present a partial sum as a bill.
     public static async Task<decimal> Read(Func<string?,Task<JsonNode?>> load, CancellationToken token)
     {

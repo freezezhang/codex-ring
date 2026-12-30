@@ -91,7 +91,7 @@ Click the menu bar icon to expand the panel. The percentages next to the icon fo
 | Display | Floating ring visibility, menu bar visibility, percentages, remaining or used, and system, light, or dark appearance. |
 | Ring | Quota periods, center number, size, edge hiding, animation, window following, and overlay. |
 | Subscription | Usage pace, workdays per week, and tick style. |
-| API | Admin API key, optional project ID, monthly cycle start, and allowance. |
+| API | Admin API key, optional project ID, subscription start day, and allowance. |
 | Alerts | Quota and reset card notifications, plus the quota recovery confetti option and preview. |
 | About | Installed version, Project Homepage on GitHub, and software updates. Click the app icon five times to open the debug window. |
 
@@ -150,12 +150,12 @@ The overlay sits over the existing control and leaves the Codex app files and co
 
 1. Turn on **Settings → API → Show API usage progress**.
 2. Enter an **OpenAI Admin API key** with cost read access. Regular keys for model calls cannot query organization costs. Enter a `proj_` project ID to filter the costs or leave it blank for the organization total.
-3. Set the **Cycle start day**. The monthly cycle begins at local midnight on the chosen day and uses the final day in shorter months. The day must be set manually. Leave **Total allowance (USD)** blank to use the expected allowance for a detected Pro 100, Pro 200, or Pro 500 plan, or enter a positive USD budget.
+3. Set **Subscription start day** once. CodexRing estimates the start of each API cycle as local midnight the day after renewal. For example, choosing the 7th counts costs from the 8th. If the selected day falls beyond the end of a short month, counting starts on the 1st of the next month. An existing cycle day is now treated as the subscription day. Leave **Total allowance (USD)** blank to use the expected allowance for a detected Pro 100, Pro 200, or Pro 500 plan, or enter a positive USD budget.
 4. Click **Save & Refresh**, then open the menu bar panel. API costs refresh about every five minutes. Opening the panel can request an update, and you can also refresh manually. The upstream cost figures can be delayed.
 
 Costs come from the OpenAI Costs API. The percentage is relative to the budget or expected allowance, for example about 68% left after spending $32.50 of a $100 allowance. The expected allowance depends on the benefit being claimed for the correct API organization and may be prorated in the first cycle. CodexRing does not verify a live balance or change any spending limit. Enter a manual budget if an allowance cannot be inferred.
 
-The key is stored in macOS Keychain. Leave the field blank to keep a saved key or use **Delete Key** to remove it. The API section appears only when the feature is enabled and a key is configured. API spending does not affect the Codex subscription rings or menu bar percentages. If the panel shows an error or stale data, check **Connection status**, verify the key’s permission and project ID, then use **Save & Refresh**.
+The key is stored in macOS Keychain. Leave the field blank to keep a saved key or use **Delete Key** to remove it. The API section appears only when the feature is enabled and a key is configured. API spending does not affect the Codex subscription rings or menu bar percentages. If the panel shows an error or stale data, check **Connection status**, verify the key’s permission and project ID, then use **Save & Refresh**. Check [OpenAI credit grants](https://platform.openai.com/settings/organization/billing/credit-grants) for actual grant dates and remaining credit.
 
 ### Alerts, confetti, and debug mode
 

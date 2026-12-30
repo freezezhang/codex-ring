@@ -110,11 +110,11 @@ final class LocalizationTests:XCTestCase {
         let now=Date(timeIntervalSince1970:1_800_000_000)
         let row=QuotaMenuCardRow(text:"",expiryBand:.red,expiresAt:now.addingTimeInterval(3661))
         for _ in 0..<2 {
-            for (code,settings,ticks,startDay,duration) in cases {
+            for (code,settings,ticks,subscriptionDay,duration) in cases {
                 L10n.apply(languageCode:code)
                 XCTAssertEqual(L10n.string("common.settings"),settings)
                 XCTAssertEqual(QuotaTickStyle.highContrast.title,ticks)
-                XCTAssertEqual(L10n.format("api.settings.startDay.option",7),startDay)
+                XCTAssertEqual(L10n.format("api.settings.subscriptionDay.option",7),subscriptionDay)
                 XCTAssertEqual(row.displayText(at:now),duration)
             }
             L10n.apply(languageCode:"en")

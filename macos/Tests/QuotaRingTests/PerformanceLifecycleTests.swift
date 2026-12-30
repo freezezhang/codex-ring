@@ -103,13 +103,13 @@ final class PerformanceLifecycleTests:XCTestCase {
         let api=controller(store)
         var saved=false
         defer { gate.signal() }
-        api.save(key:"synthetic-key",project:"proj_test",budget:"50",startDay:12) { saved=$0 }
+        api.save(key:"synthetic-key",project:"proj_test",budget:"50",subscriptionDay:12) { saved=$0 }
         wait(for:[entered],timeout:2)
         XCTAssertTrue(api.keychainBusy);XCTAssertNil(api.configuration.manualBudget)
-        api.save(key:"other-key",project:"",budget:"",startDay:1) { XCTAssertFalse($0) }
+        api.save(key:"other-key",project:"",budget:"",subscriptionDay:1) { XCTAssertFalse($0) }
         gate.signal();pump { saved }
         XCTAssertEqual(api.configuration.manualBudget,50)
-        XCTAssertEqual(api.configuration.cycleStartDay,12)
+        XCTAssertEqual(api.configuration.subscriptionDay,12)
         XCTAssertEqual(api.configuration.projectID,"proj_test")
         XCTAssertTrue(api.hasConfiguredKey)
         api.removeKey();pump { !api.keychainBusy }
@@ -160,7 +160,7 @@ final class PerformanceLifecycleTests:XCTestCase {
         settings.state.apiDraft.key="unsaved-synthetic-key"
         settings.state.apiDraft.project="proj_draft"
         settings.state.apiDraft.budget="123"
-        settings.state.apiDraft.startDay=19
+        settings.state.apiDraft.subscriptionDay=19
         for page in SettingsPage.allCases {
             settings.state.selected=page
             weak var host:NSView?
@@ -177,7 +177,7 @@ final class PerformanceLifecycleTests:XCTestCase {
             XCTAssertEqual(settings.state.apiDraft.key,"unsaved-synthetic-key")
             XCTAssertEqual(settings.state.apiDraft.project,"proj_draft")
             XCTAssertEqual(settings.state.apiDraft.budget,"123")
-            XCTAssertEqual(settings.state.apiDraft.startDay,19)
+            XCTAssertEqual(settings.state.apiDraft.subscriptionDay,19)
         }
     }
     func testDebugWindowReleasesItsHostingViewOnClose() {

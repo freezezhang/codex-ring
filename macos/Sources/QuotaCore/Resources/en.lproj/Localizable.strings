@@ -232,9 +232,9 @@
 "api.settings.project.help" = "Enter a project ID starting with proj_ to count only that project's costs; leave blank for the organization total.";
 "api.settings.status" = "Connection status";
 "api.settings.cycle" = "Cycle & Allowance";
-"api.settings.startDay" = "Cycle start day";
-"api.settings.startDay.option" = "Day %@ of each month";
-"api.settings.startDay.help" = "Starts at midnight in the system time zone; months without that day use their last day. The subscription billing date can't be read automatically.";
+"api.settings.subscriptionDay" = "Subscription start day";
+"api.settings.subscriptionDay.option" = "Day %@ of each month";
+"api.settings.subscriptionDay.help" = "API costs are counted from local midnight on the following day. For example, select the 7th to start on the 8th. If the day is missing, counting starts the day after month-end. Check OpenAI Billing for actual grant dates.";
 "api.settings.plan" = "Subscription plan";
 "api.settings.plan.refresh" = "Detect the subscription plan again";
 "api.settings.budget" = "Total allowance (USD)";

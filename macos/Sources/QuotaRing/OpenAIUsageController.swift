@@ -113,7 +113,7 @@ final class OpenAIUsageController:ObservableObject {
         cancel();configuration.enabled=enabled;persist()
         if enabled { refreshAccountPlan();refresh() }
     }
-    func save(key:String,project:String,budget:String,startDay:Int,completion:@escaping (Bool)->Void) {
+    func save(key:String,project:String,budget:String,subscriptionDay:Int,completion:@escaping (Bool)->Void) {
         guard !keychainBusy else { completion(false);return }
         let project=project.trimmingCharacters(in:.whitespacesAndNewlines)
         let input=budget.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -136,7 +136,7 @@ final class OpenAIUsageController:ObservableObject {
                 self.snapshot=nil
                 self.lastSuccessfulRefresh=nil
                 self.configuration.projectID=project;self.configuration.manualBudget=amount
-                self.configuration.cycleStartDay=min(31,max(1,startDay));self.persist()
+                self.configuration.subscriptionDay=min(31,max(1,subscriptionDay));self.persist()
                 self.status = .saved;completion(true);self.refresh()
             }
         }
@@ -261,11 +261,11 @@ final class APISettingsDraft:ObservableObject {
     @Published var key=""
     @Published var project:String
     @Published var budget:String
-    @Published var startDay:Int
+    @Published var subscriptionDay:Int
     init(configuration:OpenAIUsageConfiguration) {
         project=configuration.projectID
         budget=configuration.manualBudget.map { String($0) } ?? ""
-        startDay=configuration.cycleStartDay
+        subscriptionDay=configuration.subscriptionDay
     }
 }
 
@@ -292,9 +292,9 @@ struct OpenAIUsageSettings:View {
                     .fixedSize(horizontal:false,vertical:true)
               }
               Section(L10n.string("api.settings.cycle")) {
-                Picker(L10n.string("api.settings.startDay"),selection:$draft.startDay) {
-                    ForEach(1...31,id:\.self) { Text(L10n.format("api.settings.startDay.option",$0)).tag($0) }
-                }.id("api-cycle-day."+L10n.language.code).accessibilityHint(L10n.string("api.settings.startDay.help"))
+                Picker(L10n.string("api.settings.subscriptionDay"),selection:$draft.subscriptionDay) {
+                    ForEach(1...31,id:\.self) { Text(L10n.format("api.settings.subscriptionDay.option",$0)).tag($0) }
+                }.id("api-subscription-day."+L10n.language.code).accessibilityHint(L10n.string("api.settings.subscriptionDay.help"))
                 HStack {
                     Text(L10n.string("api.settings.plan"));Spacer()
                     Text(controller.planTitle).foregroundStyle(.secondary)
@@ -308,7 +308,7 @@ struct OpenAIUsageSettings:View {
                 HStack {
                     Button(L10n.string("api.settings.save")) {
                         let submittedKey=draft.key
-                        controller.save(key:submittedKey,project:draft.project,budget:draft.budget,startDay:draft.startDay) { saved in
+                        controller.save(key:submittedKey,project:draft.project,budget:draft.budget,subscriptionDay:draft.subscriptionDay) { saved in
                             if saved && draft.key == submittedKey { draft.key="" }
                         }
                     }

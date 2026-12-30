@@ -50,14 +50,17 @@ static class ParityTests
             && !launch.Environment.ContainsKey("OPENAI_API_KEY") && launch.WorkingDirectory == Path.GetTempPath());
         Environment.SetEnvironmentVariable("CODExRING_TEST_SENTINEL", null);
 
-        var now = DateTimeOffset.Parse("2026-12-07T00:00:00Z");
+        var now = DateTimeOffset.Parse("2026-12-08T00:00:00Z");
         var period = BillingPeriod.At(now,BillingPeriod.DefaultDay,TimeZoneInfo.Utc);
         expect("B01 default cycle",period.Start == now && period.End == now.AddMonths(1));
         var before = BillingPeriod.At(now.AddSeconds(-1),7,TimeZoneInfo.Utc);
         expect("B02 rollover", before.End == now && !before.Current(now.AddMinutes(-1),now));
         expect("B02 freshness",period.Current(now,now.AddSeconds(899)) && !period.Current(now,now.AddSeconds(900)));
         var feb = BillingPeriod.At(DateTimeOffset.Parse("2024-02-29T01:00:00Z"),31,TimeZoneInfo.Utc);
-        expect("B10 short month", feb.Start.Day == 29 && feb.End.Day == 31);
+        expect("B10 short month", feb.Start == DateTimeOffset.Parse("2024-02-01T00:00:00Z") &&
+            feb.End == DateTimeOffset.Parse("2024-03-01T00:00:00Z"));
+        expect("B10 current UTC day", CostPages.QueryEnd(now.AddSeconds(-1).ToOffset(TimeSpan.FromHours(8))) == now &&
+            CostPages.QueryEnd(now) == now.AddDays(1));
         var ny = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
         var march = BillingPeriod.At(DateTimeOffset.Parse("2026-03-15T10:00:00Z"),7,ny);
         expect("B10 DST", march.Start.Hour == 0 && march.End.Hour == 0 && march.Start.Offset != march.End.Offset);

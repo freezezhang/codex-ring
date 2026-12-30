@@ -232,9 +232,9 @@
 "api.settings.project.help" = "填写 proj_ 开头的项目 ID，只统计该项目费用；留空统计组织总费用。";
 "api.settings.status" = "连接状态";
 "api.settings.cycle" = "周期与额度";
-"api.settings.startDay" = "周期起始日";
-"api.settings.startDay.option" = "每月 %@ 日";
-"api.settings.startDay.help" = "按系统时区的零点开始；当月没有该日期时取月底。订阅扣款日无法自动读取。";
+"api.settings.subscriptionDay" = "订阅开始日";
+"api.settings.subscriptionDay.option" = "每月 %@ 日";
+"api.settings.subscriptionDay.help" = "选择每月的订阅起始日。API 费用从次日零点（本机时间）开始统计，例如选 7 日则从 8 日开始。短月份按月末的次日计算。实际发放日期以 OpenAI 账单为准。";
 "api.settings.plan" = "订阅套餐";
 "api.settings.plan.refresh" = "重新识别订阅套餐";
 "api.settings.budget" = "总额度（美元）";

@@ -232,9 +232,9 @@
 "api.settings.project.help" = "填寫以 proj_ 開頭的專案 ID，只統計該專案費用；留空統計組織總費用。";
 "api.settings.status" = "連線狀態";
 "api.settings.cycle" = "週期與額度";
-"api.settings.startDay" = "週期起始日";
-"api.settings.startDay.option" = "每月 %@ 日";
-"api.settings.startDay.help" = "依系統時區的零點開始；當月沒有該日期時取月底。訂閱扣款日無法自動讀取。";
+"api.settings.subscriptionDay" = "訂閱開始日";
+"api.settings.subscriptionDay.option" = "每月 %@ 日";
+"api.settings.subscriptionDay.help" = "選擇每月的訂閱起始日。API 費用從次日零時（本機時間）開始統計，例如選 7 日則從 8 日開始。較短的月份以月底的次日計算。實際發放日期以 OpenAI 帳單為準。";
 "api.settings.plan" = "訂閱方案";
 "api.settings.plan.refresh" = "重新識別訂閱方案";
 "api.settings.budget" = "總額度（美元）";

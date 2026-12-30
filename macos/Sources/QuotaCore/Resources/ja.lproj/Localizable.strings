@@ -232,9 +232,9 @@
 "api.settings.project.help" = "proj_ で始まるプロジェクト ID を入力すると、そのプロジェクトの費用のみを集計します。空欄で組織全体を集計します。";
 "api.settings.status" = "接続状態";
 "api.settings.cycle" = "期間と使用枠";
-"api.settings.startDay" = "期間開始日";
-"api.settings.startDay.option" = "毎月%@日";
-"api.settings.startDay.help" = "システムの時間帯の午前0時に開始します。その日がない月は月末を使います。サブスクリプションの請求日は自動取得できません。";
+"api.settings.subscriptionDay" = "サブスクリプション開始日";
+"api.settings.subscriptionDay.option" = "毎月%@日";
+"api.settings.subscriptionDay.help" = "毎月の開始日の翌日午前0時（現地時間）から API 料金を集計します。7日を選ぶと8日から、指定日がない月は月末の翌日から集計します。実際の付与日は OpenAI の請求ページで確認してください。";
 "api.settings.plan" = "サブスクリプションプラン";
 "api.settings.plan.refresh" = "プランを再識別";
 "api.settings.budget" = "合計枠（米ドル）";

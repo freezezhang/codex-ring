@@ -115,7 +115,7 @@ sealed partial class RingWindow
         Field("api.settings.project",input.Project,L("api.settings.project.prompt"));
         Row("api.settings.status",costText = Text(L(costStatus),14,Soft));
         Section("api.settings.cycle");
-        Pick("api.settings.startDay",Enumerable.Range(1,31).Select(i=>L("api.settings.startDay.option",i)).ToArray(),
+        Pick("api.settings.subscriptionDay",Enumerable.Range(1,31).Select(i=>L("api.settings.subscriptionDay.option",i)).ToArray(),
             input.Day-1,i=>input.Day=i+1,draftOnly:true).IsEnabled=!savingKey;
         var refresh = Button("↻",async () => {
             if (planRefresh!=null) planRefresh.IsEnabled=false;
@@ -303,7 +303,7 @@ sealed partial class RingWindow
             var now = Now;
             var period = BillingPeriod.At(now,p.Day,TimeZoneInfo.Local);
             string url = "https://api.openai.com/v1/organization/costs?bucket_width=1d&limit=31" +
-                $"&start_time={period.Start.ToUnixTimeSeconds()}&end_time={now.ToUnixTimeSeconds()}";
+                $"&start_time={period.Start.ToUnixTimeSeconds()}&end_time={CostPages.QueryEnd(now).ToUnixTimeSeconds()}";
             if (p.Project != "") url += "&project_ids=" + Uri.EscapeDataString(p.Project);
             CostError("common.refreshing");
             async Task<JsonNode?> Load(string? cursor)
