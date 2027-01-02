@@ -25,7 +25,8 @@ case "$target_arch" in
 esac
 build_scratch=$(mktemp -d /tmp/codexring-release.XXXXXX)
 trap 'rm -rf "$build_scratch"' EXIT
-build_options=(-c release --product CodexRing --triple "${target_arch}-apple-macosx13.0"
+# Keep the existing resource and framework layout across SwiftPM versions.
+build_options=(--build-system native -c release --product CodexRing --triple "${target_arch}-apple-macosx13.0"
     --scratch-path "$build_scratch" --cache-path /tmp/codex-quota-swiftpm/cache
     --config-path /tmp/codex-quota-swiftpm/config --security-path /tmp/codex-quota-swiftpm/security
     --manifest-cache local -Xswiftc -module-cache-path -Xswiftc "$CLANG_MODULE_CACHE_PATH"
