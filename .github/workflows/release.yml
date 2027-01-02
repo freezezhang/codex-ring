@@ -50,8 +50,10 @@ jobs:
         include:
           - arch: x86_64
             runner: macos-26-intel
+            xcode: "26.5"
           - arch: arm64
-            runner: macos-26
+            runner: xcode-27
+            xcode: "27.1"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     env:
@@ -59,7 +61,7 @@ jobs:
       CODEXRING_BUILD_NUMBER: ${{ github.run_number }}
       CODEXRING_SPARKLE_PUBLIC_KEY: ${{ vars.CODEXRING_SPARKLE_PUBLIC_KEY }}
       TARGET_ARCH: ${{ matrix.arch }}
-      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -95,7 +97,7 @@ jobs:
 
   assemble:
     needs: [version, build]
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 10
     env:
       CODEXRING_VERSION: ${{ needs.version.outputs.version }}
@@ -161,7 +163,7 @@ jobs:
       (needs.notarize.result == 'success' ||
       (needs.notarize.result == 'skipped' && vars.APPLE_NOTARIZE_RELEASES != 'true'))
     needs: [version, assemble, notarize]
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 10
     permissions:
       contents: write

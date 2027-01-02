@@ -23,13 +23,15 @@ jobs:
         include:
           - arch: x86_64
             runner: macos-26-intel
+            xcode: "26.5"
           - arch: arm64
-            runner: macos-26
+            runner: xcode-27
+            xcode: "27.1"
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     env:
       EXPECTED_ARCH: ${{ matrix.arch }}
-      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
