@@ -62,3 +62,9 @@ Run the app with `--smoke` to exercise both panels, all settings pages, and reop
 3. 正式发布时把这六个文件一同附到 GitHub 的 `vX.Y.Z` 正式 Release。Windows 打包命令和测试工作流均不上传文件，macOS 发布工作流也不持有 Windows 私钥。只有 Mac 包、签名缺失或同版本时，Windows 不会自动安装。
 
 `./windows/test-upgrade.ps1` 使用临时密钥和本地模拟的 GitHub 响应，验证自动检查、下载、签名、内置公钥和版本检查、失败回滚及重启。开发构建可通过 `WindowsUpdatePublicKey` 指定独立的公钥 PEM 路径。禁止把私钥传给构建过程。
+
+## 在 macOS 上构建 Windows x64 预览包
+
+在仓库根目录运行 `zsh windows/build-macos.sh`。脚本优先使用 `build/dotnet-mac/dotnet` 和 `build/nsis-mac/bin/makensis`，也可使用 PATH 里的 .NET 10 SDK 和 NSIS 3。首次编译需要联网还原 Windows 运行库。
+
+每次构建会在 `build/packages/mac-win-<版本>.<随机标识>/dist` 生成便携版、安装包、许可证和 SHA256SUMS。脚本保留仓库中的更新公钥，不生成签名或上传文件。安装、启动和升级测试仍需 Windows 环境。正式发布沿用上面的 Windows 签名流程。
