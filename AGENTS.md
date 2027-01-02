@@ -8,4 +8,4 @@
 
 # Windows 构建
 
-- 在 macOS 上发布新版本时，直接运行 `zsh windows/build-macos.sh` 在本机构建 Windows x64 便携版和安装包。保留现有更新公钥，正式发布前按 `windows/README.md` 验证签名。未签名的本地包仅用于预览。
+- 在 macOS 上发布新版本时，直接运行 `zsh windows/build-macos.sh` 在本机构建 Windows x64 便携版和安装包。保留现有更新公钥，按 `windows/README.md` 用 `windows/sign-macos.sh` 签名，推送标签前上传到同版本草稿并验证。未签名的本地包仅用于预览。

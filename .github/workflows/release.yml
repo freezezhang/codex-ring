@@ -260,4 +260,14 @@ jobs:
           if [[ -f appcast.xml ]]; then
             cmp appcast.xml downloaded/appcast.xml
           fi
+          if grep -Fxq '### Windows x64' ../.github/RELEASE_NOTES.md; then
+            name="CodexRing-$CODEXRING_VERSION-Windows-x64"
+            (
+              cd downloaded
+              shasum -a 256 "$name.exe" "$name.exe.sig" "$name-Setup.exe" LICENSE THIRD_PARTY_NOTICES.md | cmp - SHA256SUMS
+              cmp LICENSE ../../LICENSE
+              cmp THIRD_PARTY_NOTICES.md ../../THIRD_PARTY_NOTICES.md
+              swift ../../windows/update-signer.swift verify ../../windows/update-signing.pub "$name.exe"
+            )
+          fi
           gh release edit "$RELEASE_TAG" --draft=false

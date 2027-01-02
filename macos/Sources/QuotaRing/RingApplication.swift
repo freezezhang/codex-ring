@@ -827,6 +827,10 @@ final class RingApplication: NSObject, NSApplicationDelegate {
             symbol="power"
         }
         item.image=NSImage(systemSymbolName:symbol,accessibilityDescription:description ?? item.title)
+        // macOS 27 hides action icons by default. The release build still uses the macOS 26 SDK.
+        if #available(macOS 27.0, *), item.responds(to:NSSelectorFromString("setPreferredImageVisibility:")) {
+            item.setValue(1,forKey:"preferredImageVisibility") // NSMenuItem.ImageVisibility.visible
+        }
         return item
     }
     private func showMenu(event:NSEvent? = nil) {

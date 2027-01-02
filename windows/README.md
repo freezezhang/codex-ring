@@ -2,6 +2,8 @@
 
 ## 安装
 
+Windows 更新签名密钥已更换。使用 0.9.3 或更早版本的用户请先退出 CodexRing，手动安装 0.9.4 一次。旧版应用内更新会拒绝新签名，手动升级后即可继续使用自动更新。
+
 - **安装版**。双击 `CodexRing-X.Y.Z-Windows-x64-Setup.exe`，选择是否创建桌面快捷方式和登录时启动，点击「安装」。程序安装到 `%ProgramFiles%\CodexRing\CodexRing.exe`。安装和卸载需要管理员权限，快捷方式供本机所有用户使用，登录启动和个人设置按用户保存。安装完成后可从开始菜单打开。已注册在 Program Files (x86) 中的旧版会自动迁移至新目录。从旧的用户安装版迁移时，先退出并卸载旧版，再安装新版。
 - **便携版**。没有 `-Setup` 后缀的 `.exe` 可直接运行，也是自动更新下载的程序文件。GitHub 的 v0.9.0 发布页仅提供便携版。
 - **卸载**。在「设置 → 应用 → 已安装的应用」中找到 CodexRing 并卸载。设置会保留，重新安装时可继续使用。
@@ -55,11 +57,11 @@ Run the app with `--smoke` to exercise both panels, all settings pages, and reop
 
 ## 本机签名与更新发布
 
-本仓库的默认构建嵌入 [Windows 更新公钥](update-signing.pub)。该公钥只能用来验证更新。私钥由发布电脑的当前 Windows 用户通过 CNG 保存，限定用于签名且不可导出。此签名供 CodexRing 自更新使用，不能替代 Windows Authenticode。保留原有的电脑和用户配置，丢失私钥时旧版将无法自动接收新密钥签出的程序，需要手动安装可信新版。
+从 0.9.4 开始，Windows 的更新私钥保存在发布 Mac 的登录钥匙串中，仓库只保存[验证公钥](update-signing.pub)。保留原电脑和钥匙串。原 Windows CNG 密钥仅用于旧版本。丢失或更换密钥会要求用户再次手动安装。
 
-1. 在原签名账户下确认 `VERSION` 是新的三段版本号，准备 NSIS 3，使用 PowerShell 7 在项目根目录运行 `./windows/package.ps1 -LocalSigner`。脚本会核对公钥，缺少密钥或不匹配时终止。只有全新项目首次创建公钥时才运行 `./windows/local-signer.ps1 -Initialize`。
+1. 在发布 Mac 上运行 `zsh windows/build-macos.sh`，再执行 `zsh windows/sign-macos.sh <dist目录>`。签名工具由 `swiftc windows/update-signer.swift -o "$HOME/Library/Application Support/CodexRingRelease/windows-signer"` 编译，首次编译前先创建目标目录。日常发布使用已安装的工具。只有明确轮换密钥时才用 `initialize`，签名命令不会自动创建密钥。
 2. 核对输出目录 `dist` 中的安装包 `CodexRing-X.Y.Z-Windows-x64-Setup.exe`、便携版 `CodexRing-X.Y.Z-Windows-x64.exe`、同名 `.exe.sig`、`SHA256SUMS` 和两份许可证文件。安装包的校验值包含在 `SHA256SUMS` 中。便携版的签名内容是文件名、换行、文件的 SHA-256 大写十六进制摘要、换行，采用 ASCII、LF 和 ECDSA P-256 / SHA-256，签名格式为二进制 IEEE P1363。
-3. 正式发布时把这六个文件一同附到 GitHub 的 `vX.Y.Z` 正式 Release。Windows 打包命令和测试工作流均不上传文件，macOS 发布工作流也不持有 Windows 私钥。只有 Mac 包、签名缺失或同版本时，Windows 不会自动安装。
+3. 推送标签前，先以已合入 main 的提交创建 `vX.Y.Z` 草稿并上传这六个文件。在 .github/RELEASE_NOTES.md 中保留独立的 `### Windows x64` 标题，发布流程会校验这些文件和签名，再发布两个平台的附件。正式发布后附件锁定。Windows 打包命令和测试工作流均不上传文件，macOS 发布工作流也不持有 Windows 私钥。只有 Mac 包、签名缺失或同版本时，Windows 不会自动安装。
 
 `./windows/test-upgrade.ps1` 使用临时密钥和本地模拟的 GitHub 响应，验证自动检查、下载、签名、内置公钥和版本检查、失败回滚及重启。开发构建可通过 `WindowsUpdatePublicKey` 指定独立的公钥 PEM 路径。禁止把私钥传给构建过程。
 
